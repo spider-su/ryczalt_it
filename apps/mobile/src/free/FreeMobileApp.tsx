@@ -1,3 +1,4 @@
+import { changeCompany } from "./companyWrites";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
@@ -60,11 +61,13 @@ function FreeContent() {
     setBusy(true);
     setError(null);
     try {
+      await changeCompany(async () => {
       if (company && company.nip !== candidate.nip) {
         // Remove the old company credential before changing the active identity.
         await deleteKsefToken();
       }
       await saveCompany(candidate);
+      });
       setCompany(candidate);
       setCandidate(null);
       setNip(candidate.nip);
@@ -77,7 +80,12 @@ function FreeContent() {
     Alert.alert("Usuń dane firmy?", "Spowoduje to usunięcie lokalnego profilu firmy, tokenu KSeF i zapisanych faktur tej firmy.", [
       { text: "Anuluj", style: "cancel" },
       { text: "Usuń", style: "destructive", onPress: () => {
-        void deleteKsefToken().then(() => company ? deleteInvoiceLedger(company.nip) : undefined).then(removeCompany).then(() => { setCompany(null); setCandidate(null); setNip(""); setError(null); })
+        void changeCompany(async () => {
+          if ((await loadCompany())?.nip !== company?.nip) throw new Error("Active company changed");
+          await deleteKsefToken();
+          if (company) await deleteInvoiceLedger(company.nip);
+          await removeCompany();
+        }).then(() => { setCompany(null); setCandidate(null); setNip(""); setError(null); })
           .catch(() => setError("Nie udało się usunąć danych."));
       } },
     ]);

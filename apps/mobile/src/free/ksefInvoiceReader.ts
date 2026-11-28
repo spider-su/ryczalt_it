@@ -34,14 +34,18 @@ export class KsefInvoiceReader {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
       } catch (reason) {
-        if (attempt === 2) throw new Error(`KSeF network failure (${path.startsWith("/v2/invoices/ksef/") ? "invoice download" : "metadata query"}): ${reason instanceof Error ? reason.message : String(reason)}`, { cause: reason });
+        if (attempt === 2) throw new Error(`KSeF network failure (${path.startsWith("/v2/invoices/ksef/") ? "invoice download" : "metadata query"})`, { cause: reason });
         await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
         continue;
       }
       if (response.ok) return response;
       // Retry temporary API outages and rate limits; authorization and data errors are not transient.
       if ((response.status === 429 || response.status >= 500) && attempt < 2) {
-        await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+        const header = response.headers.get("Retry-After");
+        const retryAfterMs = header && /^\d+$/.test(header) ? Number(header) * 1000
+          : header ? Date.parse(header) - Date.now() : NaN;
+        if (retryAfterMs > 15_000) throw new Error("KSeF rate limit: retry later");
+        await new Promise(resolve => setTimeout(resolve, retryAfterMs >= 0 ? retryAfterMs : 400 * (attempt + 1)));
         continue;
       }
       throw new Error(`KSeF request failed (HTTP ${response.status})`);
