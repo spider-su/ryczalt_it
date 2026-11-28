@@ -58,7 +58,17 @@ export async function loadTaxSettings(nip: string): Promise<TaxSettings[]> {
     if (file !== value.effectiveFrom + ".json") throw new Error("Settings file mismatch");
     versions.push(value);
   }
-  return versions.sort((a,b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  versions.sort((a,b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  // Original setup could have started in a later 2026 month. Recover a January
+  // baseline without changing effective dates of later revisions.
+  const first = versions[0];
+  if (first && first.effectiveFrom > "2026-01") {
+    const baseline: TaxSettings = { ...first, effectiveFrom: "2026-01",
+      openingVatMinor: "0", paidZusSocialMinor: "0", paidZusHealthMinor: "0" };
+    await saveTaxSettings(nip, baseline);
+    versions.unshift(baseline);
+  }
+  return versions;
 }
 export async function saveTaxSettings(nip: string, settings: TaxSettings): Promise<void> {
   validateTaxSettings(settings);
