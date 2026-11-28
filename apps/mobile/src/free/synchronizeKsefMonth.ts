@@ -39,21 +39,16 @@ export async function synchronizeKsefMonth(nip: string, month: string): Promise<
           const xml = await reader.downloadXml(auth.accessToken, ref.ksefNumber);
           newInvoices.push(parseMinimalFa3(xml, ref.ksefNumber, nip, direction as InvoiceDirection));
         } catch (reason) {
-          const message = reason instanceof Error ? reason.message : "Unknown KSeF error";
-          failures.push(`${ref.ksefNumber}: ${message}`);
+          failures.push(`${ref.ksefNumber}: ${reason instanceof Error ? reason.message : String(reason)}`);
         }
       }
       ledger = mergeKsefInvoices(ledger, newInvoices);
-      // Persist each page before requesting the next one; retries only download missing invoices.
-      // Never advance the completed-month marker while any invoice has failed.
       if (newInvoices.length) await persistInvoiceLedger(ledger);
       if (!result.hasMore) break;
       page += 1;
     }
   }
-  if (failures.length) {
-    throw new Error(`Nie pobrano ${failures.length} faktur KSeF. Pierwsza: ${failures[0]}`);
-  }
+  if (failures.length) throw new Error(`Nie pobrano ${failures.length} faktur. ${failures.slice(0, 3).join(" | ")}`);
   const completedAt = new Date().toISOString();
   ledger = { ...ledger, lastSuccessfulSync: completedAt, synchronizedMonths: { ...ledger.synchronizedMonths, [month]: completedAt } };
   if ((await loadCompany())?.nip !== nip) throw new Error("Active company changed during synchronization");

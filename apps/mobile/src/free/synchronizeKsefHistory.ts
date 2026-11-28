@@ -38,13 +38,9 @@ export async function synchronizeKsefHistory(
       const target = months[index];
       if (!target) throw new Error("Missing synchronization period");
       onProgress?.(index + 1, months.length, target);
-      try {
-        await synchronizeKsefMonth(nip, target);
-      } catch (reason) {
-        const detail = reason instanceof Error ? reason.message : "Unknown KSeF error";
-        failures.push(`${target}: ${detail}`);
-      }
+      try { await synchronizeKsefMonth(nip, target); }
+      catch (reason) { failures.push(`${target}: ${reason instanceof Error ? reason.message : String(reason)}`); }
     }
-    if (failures.length) throw new Error(`Nie ukończono ${failures.length} miesięcy. ${failures.join(" | ")}`);
+    if (failures.length) throw new Error(`Nie ukończono ${failures.length} miesięcy. ${failures.slice(0, 3).join(" | ")}`);
   } finally { active = false; }
 }
