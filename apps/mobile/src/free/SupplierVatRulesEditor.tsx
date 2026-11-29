@@ -5,7 +5,7 @@ import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { loadSupplierVatRules, saveSupplierVatRule } from "./supplierVatStorage";
 import type { PurchaseVatCategory, SupplierVatRules } from "./purchaseVatRules";
 
-export function SupplierVatRulesEditor({ nip }: { nip: string }) {
+export function SupplierVatRulesEditor({ nip, onlySupplier }: { nip: string; onlySupplier?: string }) {
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<SupplierVatRules>({});
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function SupplierVatRulesEditor({ nip }: { nip: string }) {
     <Text>Na podstawie VAT z faktury KSeF: 50% paliwo i wydatki samochodowe, 100% pozostałe wydatki związane z działalnością. Wyjątki można ustawić przy fakturze.</Text>
     <Text>Zapisana klasyfikacja dostawcy będzie używana dla kolejnych faktur. Treść pozycji samochodowych na fakturze ma pierwszeństwo.</Text>
     {Object.keys(suppliers).length === 0 ? <Text>Brak rozpoznanych dostawców. Synchronizuj faktury KSeF, aby odczytać NIP sprzedawców.</Text> : null}
-    {Object.entries(suppliers).sort((a,b)=>a[1].localeCompare(b[1])).map(([supplierNip,name]) => <View key={supplierNip} style={{padding:10,borderWidth:1,borderColor:c.border,borderRadius:8,gap:6}}>
+    {Object.entries(suppliers).filter(([id]) => !onlySupplier || id === onlySupplier).sort((a,b)=>a[1].localeCompare(b[1])).map(([supplierNip,name]) => <View key={supplierNip} style={{padding:10,borderWidth:1,borderColor:c.border,borderRadius:8,gap:6}}>
       <Text style={{fontWeight:"600"}}>{name}</Text>
       <Text>NIP: {supplierNip} • {rules[supplierNip]?.category === "vehicle" ? "50% VAT" : "100% VAT (domyślnie)"}</Text>
       <View style={{flexDirection:"row",gap:8}}>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("expo-file-system/legacy", () => ({ documentDirectory: "file:///test/" }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" }, StyleSheet: { create: (x: unknown) => x } }));
 vi.mock("react-native-safe-area-context", () => ({}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: vi.fn() }));
 vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: vi.fn(() => null) }));
 vi.mock("./correctionLinks", () => ({ loadCorrectionLinks: vi.fn() }));
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: vi.fn() }));

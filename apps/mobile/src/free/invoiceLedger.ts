@@ -21,6 +21,10 @@ export interface KsefInvoice {
   saleDate?: string;
   sellerNip?: string;
   sellerName?: string;
+  buyerNip?: string;
+  buyerName?: string;
+  /** The source was checked even when it did not provide a buyer identity. */
+  buyerIdentityChecked?: true;
   serviceDescription?: string;
   /** FA(3) correction monetary fields represent signed changes to the referenced version. */
   correctionAmountMode?: "delta";
@@ -53,6 +57,11 @@ function validInvoice(invoice: KsefInvoice, nip: string): boolean {
     (invoice.saleDate === undefined || validCalendarDate(invoice.saleDate)) &&
     (invoice.sellerNip === undefined || /^\d{10}$/.test(invoice.sellerNip)) &&
     (invoice.sellerName === undefined || (invoice.sellerName.length > 0 && invoice.sellerName.length <= 200)) &&
+    (invoice.buyerNip === undefined || (invoice.direction === "issued" &&
+      typeof invoice.buyerNip === "string" && /^\d{10}$/.test(invoice.buyerNip))) &&
+    (invoice.buyerName === undefined || (invoice.direction === "issued" &&
+      typeof invoice.buyerName === "string" && invoice.buyerName.trim().length > 0 && invoice.buyerName.length <= 200)) &&
+    (invoice.buyerIdentityChecked === undefined || (invoice.direction === "issued" && invoice.buyerIdentityChecked === true)) &&
     (invoice.serviceDescription === undefined || invoice.serviceDescription.length <= 1200) &&
     /^[A-Z]{3}$/.test(invoice.currency) &&
     MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
@@ -84,7 +93,7 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
         previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf &&
         previous.correctionAmountMode === invoice.correctionAmountMode && previous.source === invoice.source;
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
-      for (const key of ["saleDate", "sellerNip", "sellerName", "serviceDescription"] as const) {
+      for (const key of ["saleDate", "sellerNip", "sellerName", "buyerNip", "buyerName", "serviceDescription"] as const) {
         if (previous[key] !== undefined && invoice[key] !== undefined && previous[key] !== invoice[key])
           throw new Error("Conflicting immutable KSeF metadata");
       }
@@ -93,6 +102,9 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
         saleDate: previous.saleDate ?? invoice.saleDate,
         sellerNip: previous.sellerNip ?? invoice.sellerNip,
         sellerName: previous.sellerName ?? invoice.sellerName,
+        buyerNip: previous.buyerNip ?? invoice.buyerNip,
+        buyerName: previous.buyerName ?? invoice.buyerName,
+        buyerIdentityChecked: previous.buyerIdentityChecked ?? invoice.buyerIdentityChecked,
         serviceDescription: previous.serviceDescription ?? invoice.serviceDescription,
       });
     } else merged.set(invoice.ksefId, invoice);
@@ -100,6 +112,11 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
   return { ...ledger, invoices: [...merged.values()].sort((a, b) =>
     a.issueDate.localeCompare(b.issueDate) || a.ksefId.localeCompare(b.ksefId)) };
 }
+
+export function needsBuyerIdentity(invoice: KsefInvoice): boolean {
+  return invoice.direction === "issued" && invoice.kind !== "correction" && !invoice.buyerIdentityChecked;
+}
+
 export type TaxReadiness = { ready: boolean; missing: string[] };
 /** Never represent absent historical tax facts as zero. */
 export function assessTaxReadiness(

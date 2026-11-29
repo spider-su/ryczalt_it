@@ -1,10 +1,12 @@
 import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
 import { changeCompany } from "./companyWrites";
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,22 +18,36 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import type { VatCompany } from "./nip";
 import { lookupCompanyByNip, validNip } from "./nip";
-import { loadCompany, removeCompany, saveCompany } from "./localCompany";
+import {
+  loadCompany,
+  removeCompany,
+  saveCompany,
+  type LocalCompany,
+} from "./localCompany";
 import { deleteKsefToken } from "./ksefCredentials";
 import { KsefSetup } from "./KsefSetup";
-import { LocalAccountingOverview } from "./LocalAccountingOverview";
+import {
+  LocalAccountingOverview,
+  type WorkspaceMode,
+} from "./LocalAccountingOverview";
 import { deleteInvoiceLedger } from "./jsonInvoiceLedger";
 import { TaxSettingsWizard } from "./TaxSettingsWizard";
+import { loadTaxSettings } from "./taxSettings";
 import { freeColors as c } from "./freePalette";
+import { FreeListRow, type FreeIcon } from "./FreeListRow";
+import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
-type Screen = "home" | "invoices" | "taxes" | "settings";
-type SettingsSection = "company" | "tax" | "ksef" | "suppliers";
+type Screen = WorkspaceMode | "settings";
+type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data";
+const wizardSteps = ["welcome", "company", "tax", "ksef", "ready"] as const;
+type WizardStep = (typeof wizardSteps)[number];
 const tabs = [
-  ["home", "Pulpit"],
-  ["invoices", "Faktury"],
-  ["taxes", "Podatki"],
-  ["settings", "Ustawienia"],
-] as const;
+  ["home", "Pulpit", "grid-outline"],
+  ["invoices", "Faktury", "documents-outline"],
+  ["counterparties", "Kontrahenci", "people-outline"],
+  ["taxes", "Podatki", "calculator-outline"],
+  ["settings", "Ustawienia", "settings-outline"],
+] as const satisfies readonly (readonly [Screen, string, FreeIcon])[];
 
 function currentMonth() {
   const now = new Date();
@@ -47,48 +63,86 @@ export function FreeMobileApp() {
 }
 
 function FreeContent() {
-  const [company, setCompany] = useState<VatCompany | null>(null);
+  const [company, setCompany] = useState<LocalCompany | null>(null);
   const [candidate, setCandidate] = useState<VatCompany | null>(null);
   const [nip, setNip] = useState("");
   const [screen, setScreen] = useState<Screen>("home");
+  const [workspace, setWorkspace] = useState<WorkspaceMode>("home");
   const [month, setMonth] = useState(currentMonth);
   const [section, setSection] = useState<SettingsSection | null>(null);
+  const [supplier, setSupplier] = useState<string | null>(null);
   const [settingsRevision, setSettingsRevision] = useState(0);
-
-  function navigate(target: Screen) {
-    if (screen === "settings" && target !== "settings")
-      setSettingsRevision((value) => value + 1);
-    setScreen(target);
-    setSection(null);
-  }
-
-  useEffect(() => {
-    if (screen !== "settings") return;
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (section) setSection(null);
-        else {
-          setSettingsRevision((value) => value + 1);
-          setScreen("home");
-        }
-        return true;
-      },
-    );
-    return () => subscription.remove();
-  }, [screen, section]);
+  const [wizard, setWizard] = useState<WizardStep | null>("welcome");
+  const [hasToken, setHasToken] = useState(false);
+  const [firstSync, setFirstSync] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function navigate(target: Screen) {
+    if (screen === "settings" && target !== "settings")
+      setSettingsRevision((value) => value + 1);
+    if (target !== "settings") setWorkspace(target);
+    setScreen(target);
+    setSection(null);
+    setSupplier(null);
+    setError(null);
+  }
+
+  function openSettings(target: SettingsSection, supplierNip?: string) {
+    setSupplier(supplierNip ?? null);
+    setSection(target);
+    setScreen("settings");
+    setError(null);
+  }
+
+  function moveWizard(target: WizardStep) {
+    setError(null);
+    setWizard(target);
+  }
+
+  useEffect(() => {
+    if (!wizard && screen !== "settings") return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (busy || loading) return true;
+        if (wizard) {
+          const previous = wizardSteps[wizardSteps.indexOf(wizard) - 1];
+          if (!previous) return false;
+          setError(null);
+          setWizard(previous);
+        } else if (screen === "settings" && section && !supplier) {
+          setSection(null);
+        } else if (screen === "settings") {
+          setSettingsRevision((value) => value + 1);
+          setScreen(workspace);
+          setSection(null);
+          setSupplier(null);
+        } else {
+          return false;
+        }
+        setError(null);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [busy, loading, screen, section, supplier, wizard, workspace]);
+
   useEffect(() => {
     let live = true;
     loadCompany()
-      .then((saved) => {
-        if (live) {
-          setCompany(saved);
-          if (saved) setNip(saved.nip);
+      .then(async (saved) => {
+        if (!live || !saved) return;
+        setCompany(saved);
+        setNip(saved.nip);
+        if (!saved.onboardingPending) {
+          setWizard(null);
+          return;
         }
+        setWizard("tax");
+        const settings = await loadTaxSettings(saved.nip);
+        if (live && settings.length) setWizard("ksef");
       })
       .catch((reason: unknown) => {
         if (live)
@@ -128,24 +182,52 @@ function FreeContent() {
     setBusy(true);
     setError(null);
     try {
+      const next: LocalCompany = wizard
+        ? { ...candidate, onboardingPending: true }
+        : candidate;
       await changeCompany(async () => {
         if (company && company.nip !== candidate.nip) {
           // Remove the old company credential before changing the active identity.
           await deleteKsefToken();
         }
-        await saveCompany(candidate);
+        await saveCompany(next);
       });
       if (candidate.nip !== company?.nip) setMonth(currentMonth());
       setScreen("home");
+      setWorkspace("home");
       setSection(null);
       setSettingsRevision((value) => value + 1);
-      setCompany(candidate);
+      setCompany(next);
       setCandidate(null);
       setNip(candidate.nip);
+      if (wizard) moveWizard("tax");
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Nie można zapisać firmy.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish(sync: boolean) {
+    if (!company || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const completed = { ...company };
+      delete completed.onboardingPending;
+      await changeCompany(async () => {
+        if ((await loadCompany())?.nip !== company.nip)
+          throw new Error("Active company changed");
+        await saveCompany(completed);
+      });
+      setCompany(completed);
+      setFirstSync(sync);
+      navigate(sync ? "invoices" : "home");
+      setWizard(null);
+    } catch {
+      setError("Nie udało się zakończyć konfiguracji. Spróbuj ponownie.");
     } finally {
       setBusy(false);
     }
@@ -173,6 +255,9 @@ function FreeContent() {
                 setCandidate(null);
                 setNip("");
                 setError(null);
+                setWizard("welcome");
+                setFirstSync(false);
+                navigate("home");
               })
               .catch(() => setError("Nie udało się usunąć danych."));
           },
@@ -181,20 +266,31 @@ function FreeContent() {
     );
   }
 
+  const tabsVisible = Boolean(company && !loading && !wizard);
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView
+      style={styles.root}
+      edges={[
+        ...appEdgesForNavigation(tabsVisible ? "visible-tabs" : "hidden-tabs"),
+        "left",
+        "right",
+      ]}
+    >
       <StatusBar style="dark" />
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.brand}>
-          Ryczałt IT
-        </Text>
-        {company ? (
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {company.name}
-          </Text>
-        ) : null}
+        <View style={styles.brandMark} accessible={false}>
+          <Text style={styles.brandLetter}>R</Text>
+        </View>
+        <View style={styles.headerCopy}>
+          <Text style={styles.brand}>Ryczałt IT</Text>
+          {company ? (
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {company.name}
+            </Text>
+          ) : null}
+        </View>
       </View>
-      {company && !loading ? (
+      {company && !loading && !wizard ? (
         <View
           style={[styles.workspace, screen === "settings" && styles.hidden]}
           importantForAccessibility={
@@ -204,21 +300,22 @@ function FreeContent() {
           <LocalAccountingOverview
             key={company.nip}
             nip={company.nip}
-            mode={screen === "settings" ? "home" : screen}
+            mode={workspace}
+            active={screen !== "settings"}
+            startSync={firstSync}
+            onSyncStarted={() => setFirstSync(false)}
             month={month}
             onMonthChange={setMonth}
             latestMonth={currentMonth()}
             settingsRevision={settingsRevision}
             onNavigate={navigate}
-            onSettings={(item) => {
-              setSection(item);
-              setScreen("settings");
-            }}
+            onSettings={openSettings}
           />
         </View>
       ) : null}
-      {!company || screen === "settings" ? (
+      {loading || wizard || !company || screen === "settings" ? (
         <ScrollView
+          key={wizard ?? section ?? "settings"}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
         >
@@ -228,36 +325,181 @@ function FreeContent() {
               {error}
             </Text>
           ) : null}
-          {company && screen === "settings" && !section ? (
+          {!loading && wizard ? (
+            <>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel="Konfiguracja"
+                accessibilityValue={{
+                  min: 0,
+                  max: wizardSteps.length,
+                  now: wizardSteps.indexOf(wizard) + 1,
+                }}
+                style={styles.progress}
+              >
+                {wizardSteps.map((step, index) => (
+                  <View
+                    key={step}
+                    style={[
+                      styles.progressStep,
+                      index <= wizardSteps.indexOf(wizard) &&
+                        styles.progressCurrent,
+                    ]}
+                  />
+                ))}
+              </View>
+              {wizard !== "welcome" ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  style={styles.link}
+                  onPress={() => {
+                    const previous =
+                      wizardSteps[wizardSteps.indexOf(wizard) - 1];
+                    if (previous) moveWizard(previous);
+                  }}
+                >
+                  <Text style={styles.back}>‹ Wstecz</Text>
+                </Pressable>
+              ) : null}
+              {wizard === "welcome" ? (
+                <>
+                  <Text accessibilityRole="header" style={styles.welcome}>
+                    Witaj w Ryczałt IT
+                  </Text>
+                  <Text style={styles.muted}>
+                    Faktury KSeF i miesięczne rozliczenia Twojej firmy na jednym
+                    urządzeniu.
+                  </Text>
+                  <View style={styles.card}>
+                    <Ionicons
+                      name="phone-portrait-outline"
+                      size={24}
+                      color={c.accent}
+                      accessible={false}
+                    />
+                    <Text style={styles.heading}>Dane na urządzeniu</Text>
+                    <Text style={styles.muted}>
+                      Tryb samodzielny działa bez konta Ryczałt IT. Internet
+                      jest potrzebny do pobrania danych firmy i faktur KSeF.
+                    </Text>
+                  </View>
+                  <Action
+                    label="Zacznij konfigurację"
+                    onPress={() => moveWizard("company")}
+                  />
+                </>
+              ) : null}
+              {wizard === "tax" && company ? (
+                <>
+                  <Text accessibilityRole="header" style={styles.welcome}>
+                    Ustaw podatki
+                  </Text>
+                  <TaxSettingsWizard
+                    nip={company.nip}
+                    onSaved={() =>
+                      setWizard((current) =>
+                        current === "tax" ? "ksef" : current,
+                      )
+                    }
+                  />
+                </>
+              ) : null}
+              {wizard === "ksef" && company ? (
+                <>
+                  <Text accessibilityRole="header" style={styles.welcome}>
+                    Połącz KSeF
+                  </Text>
+                  <KsefSetup
+                    nip={company.nip}
+                    onContinue={(saved) => {
+                      setHasToken(saved);
+                      moveWizard("ready");
+                    }}
+                  />
+                </>
+              ) : null}
+              {wizard === "ready" && company ? (
+                <>
+                  <Text accessibilityRole="header" style={styles.welcome}>
+                    Firma jest gotowa
+                  </Text>
+                  <View style={styles.card}>
+                    <CompanyDetails company={company} />
+                  </View>
+                  <Text style={styles.muted}>
+                    {hasToken
+                      ? "Pobierz faktury, aby przygotować pierwsze rozliczenie."
+                      : "Możesz połączyć KSeF później w ustawieniach."}
+                  </Text>
+                  {hasToken ? (
+                    <Action
+                      label="Pobierz pierwsze faktury"
+                      disabled={busy}
+                      onPress={() => void finish(true)}
+                    />
+                  ) : null}
+                  <Action
+                    label="Przejdź do pulpitu"
+                    secondary={hasToken}
+                    disabled={busy}
+                    onPress={() => void finish(false)}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : null}
+          {!wizard && company && screen === "settings" && !section ? (
             <>
               <Text accessibilityRole="header" style={styles.heading}>
                 Ustawienia
               </Text>
-              <Action
-                label="Firma i NIP"
-                onPress={() => setSection("company")}
+              <FreeListRow
+                icon="business-outline"
+                title="Dane firmy"
+                subtitle={`NIP ${company.nip}`}
+                onPress={() => openSettings("company")}
               />
-              <Action
-                label="Konfiguracja podatkowa"
-                onPress={() => setSection("tax")}
+              <FreeListRow
+                icon="options-outline"
+                title="Konfiguracja podatkowa"
+                subtitle="Ryczałt, VAT i składki ZUS"
+                onPress={() => openSettings("tax")}
               />
-              <Action
-                label="Dostęp do KSeF"
-                onPress={() => setSection("ksef")}
+              <FreeListRow
+                icon="key-outline"
+                title="Połączenie z KSeF"
+                subtitle="Token i sprawdzenie połączenia"
+                onPress={() => openSettings("ksef")}
               />
-              <Action label="Dostawcy i odliczenie VAT" onPress={() => setSection("suppliers")} />
+              <FreeListRow
+                icon="receipt-outline"
+                title="Reguły VAT dostawców"
+                subtitle="Zasady odliczenia VAT"
+                onPress={() => openSettings("suppliers")}
+              />
+              <FreeListRow
+                icon="shield-checkmark-outline"
+                title="Dane lokalne i źródła"
+                onPress={() => openSettings("data")}
+              />
             </>
           ) : null}
-          {company && section ? (
+          {!wizard && company && section ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => setSection(null)}
+              onPress={() =>
+                supplier ? navigate("counterparties") : setSection(null)
+              }
               style={styles.link}
             >
-              <Text style={styles.back}>‹ Ustawienia</Text>
+              <Text style={styles.back}>
+                {supplier ? "‹ Kontrahenci" : "‹ Ustawienia"}
+              </Text>
             </Pressable>
           ) : null}
-          {!loading && (!company || section === "company") ? (
+          {!loading &&
+          (wizard === "company" || (!wizard && section === "company")) ? (
             <>
               <Text style={styles.heading}>Twoja firma</Text>
               <Text style={styles.muted}>
@@ -291,7 +533,9 @@ function FreeContent() {
                   <Text style={styles.heading}>Potwierdź dane</Text>
                   <CompanyDetails company={candidate} />
                   <Action
-                    label="Zapisz firmę na urządzeniu"
+                    label={
+                      wizard ? "Potwierdź firmę" : "Zapisz firmę na urządzeniu"
+                    }
                     disabled={busy}
                     onPress={() => void confirm()}
                   />
@@ -301,37 +545,90 @@ function FreeContent() {
                 <View style={styles.card}>
                   <Text style={styles.heading}>Zapisana firma</Text>
                   <CompanyDetails company={company} />
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={erase}
-                    style={styles.link}
-                  >
-                    <Text style={styles.danger}>Usuń lokalny profil</Text>
-                  </Pressable>
+                  {wizard ? (
+                    <Action
+                      label="Użyj zapisanej firmy"
+                      secondary
+                      disabled={busy}
+                      onPress={() => moveWizard("tax")}
+                    />
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={erase}
+                      style={styles.link}
+                    >
+                      <Text style={styles.danger}>Usuń lokalny profil</Text>
+                    </Pressable>
+                  )}
                 </View>
               ) : null}
             </>
           ) : null}
-          {company && section === "tax" ? (
+          {!wizard && company && section === "tax" ? (
             <TaxSettingsWizard nip={company.nip} />
           ) : null}
-          {company && section === "suppliers" ? <SupplierVatRulesEditor nip={company.nip} /> : null}
-          {company && section === "ksef" ? (
+          {!wizard && company && section === "suppliers" ? (
+            <SupplierVatRulesEditor
+              nip={company.nip}
+              onlySupplier={supplier ?? undefined}
+            />
+          ) : null}
+          {!wizard && company && section === "ksef" ? (
             <KsefSetup nip={company.nip} />
+          ) : null}
+          {!wizard && section === "data" ? (
+            <>
+              <Text accessibilityRole="header" style={styles.heading}>
+                Dane lokalne i źródła
+              </Text>
+              <Text style={styles.muted}>
+                Profil firmy, faktury i rozliczenia są zapisane na urządzeniu.
+                Token KSeF jest przechowywany w bezpiecznej pamięci.
+              </Text>
+              <Text style={styles.muted}>
+                Ryczałt IT jest niezależną aplikacją. Nie reprezentuje
+                Ministerstwa Finansów ani innego organu administracji
+                publicznej.
+              </Text>
+              {(
+                [
+                  [
+                    "Wykaz podatników VAT",
+                    "https://www.gov.pl/web/kas/wykaz-podatnikow-vat",
+                  ],
+                  ["Krajowy System e-Faktur", "https://ksef.podatki.gov.pl/"],
+                ] as const
+              ).map(([title, url]) => (
+                <FreeListRow
+                  key={url}
+                  icon="open-outline"
+                  title={title}
+                  onPress={() => {
+                    void Linking.openURL(url).catch(() =>
+                      setError("Nie udało się otworzyć odnośnika."),
+                    );
+                  }}
+                />
+              ))}
+            </>
           ) : null}
         </ScrollView>
       ) : null}
-      {company && !loading ? (
-        <View style={styles.tabs}>
-          {tabs.map(([key, label]) => (
-            <Tab
-              key={key}
-              label={label}
-              selected={screen === key}
-              onPress={() => navigate(key)}
-            />
-          ))}
-        </View>
+      {tabsVisible ? (
+        <SafeAreaView edges={["bottom"]} style={styles.tabBar}>
+          <View style={styles.tabs}>
+            {tabs.map(([key, label, icon]) => (
+              <Tab
+                key={key}
+                label={label}
+                icon={icon}
+                selected={screen === key}
+                onPress={() => navigate(key)}
+              />
+            ))}
+          </View>
+        </SafeAreaView>
       ) : null}
     </SafeAreaView>
   );
@@ -339,20 +636,29 @@ function FreeContent() {
 
 function Tab({
   label,
+  icon,
   selected,
   onPress,
 }: {
   label: string;
+  icon: FreeIcon;
   selected: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="tab"
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={[styles.tab, selected && styles.tabActive]}
     >
+      <Ionicons
+        name={icon}
+        size={21}
+        color={selected ? c.accent : c.secondary}
+        accessible={false}
+      />
       <Text style={[styles.tabText, selected && styles.tabTextActive]}>
         {label}
       </Text>
@@ -363,10 +669,12 @@ function Action({
   label,
   disabled,
   onPress,
+  secondary,
 }: {
   label: string;
   disabled?: boolean;
   onPress: () => void;
+  secondary?: boolean;
 }) {
   return (
     <Pressable
@@ -374,9 +682,13 @@ function Action({
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={[styles.button, disabled && styles.disabled]}
+      style={[
+        styles.button,
+        secondary && styles.secondaryButton,
+        disabled && styles.disabled,
+      ]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={secondary ? styles.back : styles.buttonText}>{label}</Text>
     </Pressable>
   );
 }
@@ -400,14 +712,35 @@ function CompanyDetails({ company }: { company: VatCompany }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.canvas },
-  header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14 },
-  brand: { fontSize: 26, fontWeight: "800", color: c.text },
-  subtitle: { fontSize: 12, color: c.secondary, marginTop: 4 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: c.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+  },
+  headerCopy: { flex: 1 },
+  brandMark: {
+    width: 38,
+    height: 38,
+    backgroundColor: c.accent,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandLetter: { color: c.onAccent, fontSize: 21, fontWeight: "800" },
+  brand: { fontSize: 18, fontWeight: "800", color: c.text },
+  subtitle: { fontSize: 12, color: c.secondary },
   workspace: { flex: 1 },
   hidden: { display: "none" },
   back: { color: c.accent, fontWeight: "600" },
   tabs: {
     flexDirection: "row",
+  },
+  tabBar: {
     backgroundColor: c.surface,
     borderTopColor: c.border,
     borderTopWidth: 1,
@@ -415,15 +748,16 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     alignItems: "center",
-    minHeight: 56,
+    minHeight: 60,
+    gap: 3,
     justifyContent: "center",
     paddingVertical: 8,
-    paddingHorizontal: 3,
+    paddingHorizontal: 1,
   },
   tabActive: { backgroundColor: c.accentSoft },
   tabText: {
     textAlign: "center",
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "600",
     color: c.secondary,
   },
@@ -431,7 +765,15 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 14, paddingBottom: 48 },
   heading: { fontSize: 19, fontWeight: "700", color: c.text, marginBottom: 8 },
   muted: { color: c.secondary, lineHeight: 21, fontSize: 14 },
-  note: { color: c.secondary, lineHeight: 24, marginTop: 12 },
+  welcome: { fontSize: 28, fontWeight: "800", color: c.text },
+  progress: { flexDirection: "row", gap: 6, marginTop: 6 },
+  progressStep: {
+    flex: 1,
+    height: 4,
+    borderRadius: 4,
+    backgroundColor: c.border,
+  },
+  progressCurrent: { backgroundColor: c.accent },
   label: { fontWeight: "600", color: c.text },
   input: {
     backgroundColor: c.surface,
@@ -449,6 +791,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   disabled: { opacity: 0.45 },
+  secondaryButton: { backgroundColor: c.accentSoft },
   buttonText: { color: c.onAccent, fontWeight: "700" },
   card: {
     backgroundColor: c.surface,

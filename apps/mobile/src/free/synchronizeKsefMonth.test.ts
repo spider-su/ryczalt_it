@@ -9,10 +9,38 @@ vi.mock("./parseMinimalFa3", () => ({ parseMinimalFa3: mocks.parse }));
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: mocks.read, persistInvoiceLedger: mocks.write, invalidateInvoiceMonth: mocks.invalidate }));
 vi.mock("./localCompany", () => ({ loadCompany: mocks.company }));
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
+import type { KsefInvoice } from "./invoiceLedger";
 const nip = "8133703437";
 const ledger = { taxpayerNip: nip, invoices: [] };
 beforeEach(() => { vi.resetAllMocks(); mocks.correctionLinks.mockResolvedValue({}); mocks.saveCorrectionLink.mockResolvedValue(undefined); mocks.credential.mockResolvedValue("token"); mocks.auth.mockResolvedValue({accessToken:"access"}); mocks.read.mockResolvedValue(ledger); mocks.company.mockResolvedValue({nip}); mocks.list.mockResolvedValue({invoices:[],hasMore:false}); mocks.write.mockResolvedValue(undefined); });
 describe("KSeF synchronization commit", () => {
+  const old: KsefInvoice = { taxpayerNip: nip, source: "ksef", ksefId: "LEGACY-SALE", direction: "issued",
+    kind: "standard", issueDate: "2026-11-10", currency: "PLN", grossMinor: "12300", netMinor: "10000",
+    vatMinor: "2300", classification: "taxable", invoiceNumber: "FV/1" };
+
+  function listLegacyInvoice() {
+    mocks.read.mockResolvedValue({ ...ledger, invoices: [old] });
+    mocks.list.mockResolvedValueOnce({ invoices: [{ ksefNumber: old.ksefId }], hasMore: false });
+  }
+
+  it("enriches an old sale with buyer metadata and preserves its original amounts and status", async () => {
+    listLegacyInvoice();
+    mocks.download.mockResolvedValue("<xml/>");
+    mocks.parse.mockReturnValue({ ...old, classification: "unclassified", invoiceNumber: undefined,
+      buyerNip: "2222222222", buyerName: "Demo", buyerIdentityChecked: true });
+    const result = await synchronizeKsefMonth(nip, "2026-11");
+    expect(result.invoices[0]).toMatchObject({ ...old, buyerNip: "2222222222", buyerName: "Demo", buyerIdentityChecked: true });
+    expect(mocks.write.mock.calls[0]?.[0].invoices[0]).toMatchObject({ ...old, buyerName: "Demo" });
+  });
+
+  it("keeps existing data and coverage when optional buyer backfill is unavailable", async () => {
+    listLegacyInvoice();
+    mocks.download.mockRejectedValue(new Error("Unavailable"));
+    const result = await synchronizeKsefMonth(nip, "2026-11");
+    expect(result.invoices).toEqual([old]);
+    expect(result.synchronizedMonths?.["2026-11"]).toBeTruthy();
+    expect(mocks.write).toHaveBeenCalledTimes(1);
+  });
   it("commits only the selected month's coverage after both roles succeed", async () => {
     const result = await synchronizeKsefMonth(nip, "2026-11");
     expect(mocks.list).toHaveBeenCalledTimes(2);
