@@ -15,6 +15,7 @@ const invoice=(month:string):KsefInvoice=>({ksefId:"ID-"+month,taxpayerNip:nip,
 const ledger:InvoiceLedger={taxpayerNip:nip,invoices:[invoice("2026-01"),invoice("2026-02")],
  synchronizedMonths:{"2026-01":"2026-02-01T10:00:00Z","2026-02":"2026-03-01T10:00:00Z"}};
 const feb={month:"2026-02",openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor:"0"};
+const facts = { "2026-01": { ...feb, month: "2026-01" }, "2026-02": feb };
 const reviews:Record<string,InvoiceReview>={
  "ID-2026-01":{ksefId:"ID-2026-01",direction:"issued",accountingMonth:"2026-01"},
  "ID-2026-02":{ksefId:"ID-2026-02",direction:"issued",accountingMonth:"2026-02"},
@@ -30,34 +31,56 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   expect(result.pitPayablePln).toBe("1200");
   expect(result.zusPayableMinor).toBe("228664");
  });
- it("starts at Jan 2026 and applies paid-history assumption without outstanding historic liabilities",()=>{
-  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-02":feb},reviews);
+ it("starts at Jan 2026 and uses explicit paid history",()=>{
+  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,reviews);
   expect(result.missing).toEqual([]);
   expect(result.pitPayablePln).toBe("1200");
   expect(result.vatPayablePln).toBe("2300");
   expect(result.zusPayableMinor).toBe("228664");
-  expect(result.historicalPeriodsAssumedPaid).toBe(true);
+
  });
  it("carries excess deductible purchase VAT from January into February",()=>{
   const received={...invoice("2026-01"),ksefId:"IN-2026-01",direction:"received" as const,vatMinor:"500000"};
   const receiptReview={ksefId:received.ksefId,direction:"received" as const,accountingMonth:"2026-01",deductibleVatMinor:"500000"};
-  const result=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,received]},[cfg],"2026-02",{"2026-02":feb},{...reviews,[received.ksefId]:receiptReview});
+  const result=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,received]},[cfg],"2026-02",facts,{...reviews,[received.ksefId]:receiptReview});
   expect(result.missing).toEqual([]);
   expect(result.vatPayablePln).toBe("0");
   expect(result.vatCarryForwardPln).toBe("400");
  });
+ it("shows zero PIT and VAT for a verified empty month, preserves opening credit and calculates ZUS", () => {
+  const result = estimateCompleteTaxes({...ledger, invoices: []}, [{...cfg, openingVatMinor: "25000"}], "2026-01", {});
+  expect(result).toMatchObject({ missing: [], pitPayablePln: "0", vatPayablePln: "0", vatCarryForwardPln: "250", zusPayableMinor: "228664" });
+ });
  it("blocks missing KSeF history instead of inventing zero invoices",()=>{
-  const result=estimateCompleteTaxes({...ledger,synchronizedMonths:{"2026-02":"2026-03-01T10:00:00Z"}},[cfg],"2026-02",{"2026-02":feb},reviews);
+  const result=estimateCompleteTaxes({...ledger,synchronizedMonths:{"2026-02":"2026-03-01T10:00:00Z"}},[cfg],"2026-02",facts,reviews);
   expect(result.pitPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("2026-01");
  });
  it("blocks invoices that have not been approved for accounting",()=>{
-  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-02":feb},{"ID-2026-02":reviews["ID-2026-02"]!});
+  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,{"ID-2026-02":reviews["ID-2026-02"]!});
   expect(result.vatPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("Zatwierdź");
  });
- it("requires explicit paid facts for selected month",()=>{
+ it("assumes prior months were paid without requiring a month-by-month form",()=>{
   const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{},reviews);
-  expect(result.missing[0]).toContain("zapłacone składki");
+  expect(result.missing).toEqual([]);
+  expect(result.assumptions).toHaveLength(2);
+  expect(result.assumptions?.[0]).toContain("2026-01");
+  expect(result.pitPayablePln).toBeDefined();
+  expect(result.vatPayablePln).toBe("2300");
+ });
+ it("prefers actual historical ZUS payments to inferred contributions",()=>{
+  const estimated=estimateCompleteTaxes(ledger,[cfg],"2026-02",{},reviews);
+  const actual=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,reviews);
+  expect(actual.assumptions).toEqual([]);
+  expect(estimated.pitPayablePln).not.toBe(actual.pitPayablePln);
+ });
+ it("still requires explicit paid facts for a current month",()=>{
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-02-10T12:00:00Z"));
+    const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-01":facts["2026-01"]},reviews);
+    expect(result.missing[0]).toContain("zapłacone składki");
+  } finally { vi.useRealTimers(); }
  });
 });

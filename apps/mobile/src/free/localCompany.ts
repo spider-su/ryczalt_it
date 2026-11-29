@@ -5,49 +5,72 @@ import type { VatCompany } from "./nip";
 
 const KEY = "ryczalt.free.company.v1";
 
-/** The free app is Android-first. Never silently downgrade to unencrypted web storage. */
-function assertNative(): void {
-  if (Platform.OS === "web") throw new Error("Zapis lokalny jest dostępny tylko w aplikacji mobilnej.");
+function directory(): string {
+  if (Platform.OS === "web" || !FS.documentDirectory)
+    throw new Error("Zapis lokalny jest dostępny tylko w aplikacji mobilnej.");
+  return FS.documentDirectory + "RyczaltIT/";
 }
 
-function isCompany(value: unknown): value is VatCompany {
-  if (!value || typeof value !== "object") return false;
-  const company = value as Partial<VatCompany>;
-  return typeof company.nip === "string" && typeof company.name === "string" &&
-    typeof company.retrievedAt === "string";
+function parseCompany(raw: string): VatCompany {
+  const company = JSON.parse(raw) as Partial<VatCompany> | null;
+  if (
+    !company ||
+    typeof company.nip !== "string" ||
+    !/^\d{10}$/.test(company.nip) ||
+    typeof company.name !== "string" ||
+    typeof company.retrievedAt !== "string"
+  )
+    throw new Error("Zapisany profil firmy jest nieprawidłowy.");
+  return company as VatCompany;
+}
+
+async function writeProfile(root: string, raw: string): Promise<void> {
+  await FS.makeDirectoryAsync(root, { intermediates: true });
+  const path = root + "company.json";
+  const temp = path + ".tmp";
+  await FS.writeAsStringAsync(temp, raw);
+  try {
+    await FS.moveAsync({ from: temp, to: path });
+  } catch (reason) {
+    await FS.deleteAsync(temp, { idempotent: true });
+    throw reason;
+  }
 }
 
 export async function loadCompany(): Promise<VatCompany | null> {
-  assertNative();
-  const path = FS.documentDirectory + "RyczaltIT/company.json";
-  let raw = await SecureStore.getItemAsync(KEY);
-  // Preserve data from an installed draft: migrate before deleting its plaintext copy.
-  if (!raw && (await FS.getInfoAsync(path)).exists) {
-    raw = await FS.readAsStringAsync(path);
-    const parsed: unknown = JSON.parse(raw);
-    if (!isCompany(parsed)) throw new Error("Zapisany profil firmy jest nieprawidłowy.");
-    await SecureStore.setItemAsync(KEY, raw, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
-    if ((await SecureStore.getItemAsync(KEY)) !== raw) throw new Error("Nie można zweryfikować zapisu firmy.");
-  }
-  if (!raw) return null;
-  const parsed: unknown = JSON.parse(raw);
-  if (!isCompany(parsed)) throw new Error("Zapisany profil firmy jest nieprawidłowy.");
+  const root = directory();
+  const path = root + "company.json";
+  const legacy = await SecureStore.getItemAsync(KEY);
   if ((await FS.getInfoAsync(path)).exists) {
-    const draft: unknown = JSON.parse(await FS.readAsStringAsync(path));
-    if (!isCompany(draft) || JSON.stringify(draft) !== JSON.stringify(parsed)) throw new Error("Niezgodne zapisane profile firmy; dane pozostawiono na urządzeniu.");
-    await FS.deleteAsync(path, { idempotent: true });
+    const raw = await FS.readAsStringAsync(path);
+    const company = parseCompany(raw);
+    if (legacy !== null) {
+      if (JSON.stringify(parseCompany(legacy)) !== JSON.stringify(company))
+        throw new Error(
+          "Niezgodne zapisane profile firmy; dane pozostawiono na urządzeniu.",
+        );
+      await SecureStore.deleteItemAsync(KEY);
+    }
+    return company;
   }
-  return parsed;
+  if (legacy === null) return null;
+  const company = parseCompany(legacy);
+  await writeProfile(root, legacy);
+  if ((await FS.readAsStringAsync(path)) !== legacy)
+    throw new Error("Nie można zweryfikować zapisu firmy.");
+  await SecureStore.deleteItemAsync(KEY);
+  return company;
 }
 
 export async function saveCompany(company: VatCompany): Promise<void> {
-  assertNative();
-  await SecureStore.setItemAsync(KEY, JSON.stringify(company), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
-  await FS.deleteAsync(FS.documentDirectory + "RyczaltIT/company.json", { idempotent: true });
+  // Finish any existing migration before replacing the active profile.
+  await loadCompany();
+  await writeProfile(directory(), JSON.stringify(company));
 }
 
 export async function removeCompany(): Promise<void> {
-  assertNative();
+  const root = directory();
   await SecureStore.deleteItemAsync(KEY);
-  await FS.deleteAsync(FS.documentDirectory + "RyczaltIT/company.json", { idempotent: true });
+  await FS.deleteAsync(root + "company.json", { idempotent: true });
+  await FS.deleteAsync(root + "company.json.tmp", { idempotent: true });
 }

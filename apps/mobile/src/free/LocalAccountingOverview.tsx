@@ -67,9 +67,6 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     finally { setSyncProgress(null); setSyncing(false); }
   }
   const summary = summarizeKsefMonth(ledger, month);
-  const today = new Date();
-  const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-  const historicalPaid = month >= "2026-01" && month < currentMonth;
   const formatSync = (value: string) => new Date(value).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
   const estimate: CompleteTaxEstimate = month >= "2026-01" && factsMonth === month
     ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews)
@@ -100,11 +97,11 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
       </View>)}
     </> : <>
       <Text style={styles.title}>Gotowość rozliczenia</Text>
-      {historicalPaid ? <Text style={styles.muted}>Poprzedni miesiąc: podatki i składki uznane za opłacone zgodnie z przyjętym założeniem. Nie zwiększają bieżących zaległości.</Text> : null}
       <View style={styles.metrics}>{(["PIT", "VAT", "ZUS"] as const).map((label) => <View key={label} style={styles.metric}><Text style={styles.muted}>{label}</Text><Text style={styles.title}>{label === "PIT" && "pitPayablePln" in estimate && estimate.pitPayablePln !== undefined ? `${estimate.pitPayablePln} PLN` : label === "VAT" && "vatPayablePln" in estimate && estimate.vatPayablePln !== undefined ? `${estimate.vatPayablePln} PLN` : label === "ZUS" && "zusPayableMinor" in estimate && estimate.zusPayableMinor !== undefined ? `${(BigInt(estimate.zusPayableMinor)/100n).toString()},${(BigInt(estimate.zusPayableMinor)%100n).toString().padStart(2,"0")} PLN` : "—"}</Text><Text style={styles.muted}>{estimate.missing.length === 0 ? "Szacunek" : "Wymaga danych"}</Text></View>)}</View>
       <Text style={styles.muted}>Podsumowanie KSeF: {summary.issuedCount} sprzedaży, {summary.receivedCount} zakupów.</Text>
       {estimate.vatCarryForwardPln !== undefined ? <Text style={styles.muted}>VAT do przeniesienia: {estimate.vatCarryForwardPln} PLN</Text> : null}
       <Text style={styles.muted}>Szacunki PIT, VAT i ZUS na podstawie danych KSeF i ustawień. Weryfikuj daty podatkowe, odliczenia oraz faktycznie zapłacone składki.</Text>
+      {estimate.assumptions?.length ? <Text style={styles.muted}>Poprzednie miesiące: składki uznano za opłacone i oszacowano według standardowego ZUS. Są to założenia, nie potwierdzenia wpłat.</Text> : null}
       {estimate.missing.map((reason) => <Text key={reason} style={styles.muted}>• {reason}</Text>)}
       <Text style={styles.muted}>Podsumowanie faktur jest informacyjne, nie stanowi deklaracji podatkowej.</Text>
     </>) : !loadError ? <Text style={styles.muted}>Wczytywanie faktur…</Text> : null}

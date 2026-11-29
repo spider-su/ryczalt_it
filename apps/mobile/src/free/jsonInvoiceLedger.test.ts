@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const files = new Map<string, string>();
 vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({
-  encryptInvoiceRecord: async (value: string, context: string) => `cipher:${context}:${value.split("").reverse().join("")}`,
+  encryptInvoiceRecord: async (value: string, context: string) => `v1:${context}:${value.split("").reverse().join("")}`,
   decryptInvoiceRecord: async (value: string, context: string) => {
-    const prefix = `cipher:${context}:`;
+    const prefix = `v1:${context}:`;
     if (!value.startsWith(prefix)) throw new Error("Invalid ciphertext");
     return value.slice(prefix.length).split("").reverse().join("");
   },
@@ -34,8 +34,8 @@ describe("local JSON invoice persistence", () => {
   beforeEach(() => { files.clear(); vi.clearAllMocks(); });
   it("persists invoices and month completion across restarts", async () => {
     await persistInvoiceLedger({ taxpayerNip: nip, invoices: [invoice("ksef-1")], synchronizedMonths: { "2026-09": "2026-11-26T13:00:00Z" } });
-    expect([...files.values()].every(value => value.startsWith("cipher:"))).toBe(true);
-    expect([...files.values()].some(value => value.includes("12300"))).toBe(false);
+    expect([...files.values()].every(value => value.startsWith("{"))).toBe(true);
+    expect([...files.values()].some(value => value.includes("12300"))).toBe(true);
     expect((await readInvoiceLedger(nip)).invoices).toEqual([invoice("ksef-1")]);
     expect((await readInvoiceLedger(nip)).synchronizedMonths?.["2026-09"]).toBe("2026-11-26T13:00:00Z");
   });
@@ -48,9 +48,17 @@ describe("local JSON invoice persistence", () => {
     expect((await readInvoiceLedger(nip)).invoices).toEqual([invoice("ksef-1")]);
     expect(deleteSecureLedger).toHaveBeenCalledWith(nip);
   });
-  it("fails closed on plaintext or corrupted records without removing them", async () => {
+  it("converts an authenticated legacy record to JSON after validation", async () => {
+    const relative = `RyczaltIT/${nip}/2026/09/invoices/ksef-1.json`;
+    const path = "file:///test/" + relative;
+    const value = JSON.stringify(invoice("ksef-1"));
+    files.set(path, `v1:${relative}:${value.split("").reverse().join("")}`);
+    expect((await readInvoiceLedger(nip)).invoices).toEqual([invoice("ksef-1")]);
+    expect(files.get(path)).toBe(value);
+  });
+  it("fails closed on corrupted records without removing them", async () => {
     const path = `file:///test/RyczaltIT/${nip}/2026/09/invoices/ksef-1.json`;
-    files.set(path, JSON.stringify(invoice("ksef-1")));
+    files.set(path, "v1:corrupt");
     await expect(readInvoiceLedger(nip)).rejects.toThrow("Invalid ciphertext");
     expect(files.has(path)).toBe(true);
     expect(deleteSecureLedger).not.toHaveBeenCalled();
