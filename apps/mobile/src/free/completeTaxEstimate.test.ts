@@ -56,10 +56,21 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   expect(result.pitPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("2026-01");
  });
- it("blocks invoices that have not been approved for accounting",()=>{
-  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,{"ID-2026-02":reviews["ID-2026-02"]!});
-  expect(result.vatPayablePln).toBeUndefined();
-  expect(result.missing[0]).toContain("Zatwierdź");
+ it("automatically calculates unreviewed KSeF purchases at 100% VAT",()=>{
+  const purchase={...invoice("2026-01"),ksefId:"PUR-100",direction:"received" as const,vatMinor:"10000"};
+  const result=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,purchase]},[cfg],"2026-02",facts,{});
+  expect(result.missing).toEqual([]);
+  expect(result.vatPayablePln).toBe("2300");
+ });
+ it("applies saved 50% VAT for vehicle suppliers and full VAT for others",()=>{
+  const vehicle={...invoice("2026-02"),ksefId:"PUR-AUTO",direction:"received" as const,vatMinor:"10000",
+    sellerNip:"1111111111",sellerName:"Vehicle supplier"};
+  const other={...invoice("2026-02"),ksefId:"PUR-OTHER",direction:"received" as const,vatMinor:"10000",
+    sellerNip:"2222222222",sellerName:"Other supplier"};
+  const rules={ "1111111111":{supplierNip:"1111111111",supplierName:"Vehicle supplier",category:"vehicle" as const} };
+  const result=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,vehicle,other]},[cfg],"2026-02",facts,{},rules);
+  expect(result.missing).toEqual([]);
+  expect(result.vatPayablePln).toBe("2150");
  });
  it("assumes prior months were paid without requiring a month-by-month form",()=>{
   const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{},reviews);
