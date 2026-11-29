@@ -25,8 +25,12 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   const correction:KsefInvoice={...invoice("2026-01"),ksefId:"CORR-01",kind:"correction",
    correctionOf:"ID-2026-01",correctionAmountMode:"delta",issueDate:"2026-02-15",
    netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
-  const revised=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},[cfg],
-    "2026-01",{"2026-01":facts["2026-01"]},reviews);
+  const updatedLedger={...ledger,invoices:[...ledger.invoices,correction]};
+  const stale=estimateCompleteTaxes(updatedLedger,[cfg],"2026-01",{"2026-01":facts["2026-01"]},reviews);
+  expect(stale.missing[0]).toContain("Zatwierdź");
+  const reviewed={...reviews,["ID-2026-01"]:{...reviews["ID-2026-01"]!,approvedThroughKsefId:"CORR-01"}};
+  const revised=estimateCompleteTaxes(updatedLedger,[cfg],
+    "2026-01",{"2026-01":facts["2026-01"]},reviewed);
   expect(revised.missing).toEqual([]);
   expect(revised.pitPayablePln).toBe("960");
   expect(revised.vatPayablePln).toBe("1840");
