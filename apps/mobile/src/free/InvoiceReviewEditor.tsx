@@ -1,3 +1,4 @@
+import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
@@ -44,21 +45,21 @@ export function InvoiceReviewEditor({nip,invoice,review,onSaved}:{
   finally{setBusy(false);}
  }
  return <View style={{gap:6,paddingTop:6}}>
-   <Text style={{fontWeight:"600",color:approved?"#047857":"#b45309"}}>
+   <Text style={{fontWeight:"600",color:approved?c.success:c.warning}}>
     {approved?"Zatwierdzono aktualną wersję księgowania":requiresNewApproval?"Nowa korekta KSeF — ponownie zatwierdź kwoty i VAT":"Wymaga zatwierdzenia danych księgowych"}
    </Text>
    <Text>Miesiąc księgowania (RRRR-MM)</Text>
    <TextInput accessibilityLabel="Miesiąc księgowania" value={accountingMonth}
-     onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:"#cbd5e1",padding:8,borderRadius:8}}/>
+     onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
    {invoice.direction==="received"?<>
      <Text>Potwierdzony VAT do odliczenia (PLN, wpisz 0 jeżeli brak)</Text>
      <TextInput accessibilityLabel="VAT do odliczenia" keyboardType="decimal-pad" value={deductible}
-      onChangeText={setDeductible} style={{borderWidth:1,borderColor:"#cbd5e1",padding:8,borderRadius:8}}/>
+      onChangeText={setDeductible} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
    </>:<Text>Potwierdź przychód ryczałt 12% i VAT sprzedaży z faktury.</Text>}
    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void approve()}
-    style={{backgroundColor:"#dbeafe",borderRadius:8,padding:10}}>
-    <Text style={{fontWeight:"700",color:"#1565c0"}}>{busy?"Zapisywanie…":review?"Zaktualizuj zatwierdzenie":"Zatwierdź księgowanie"}</Text>
+    style={{backgroundColor:c.accentSoft,borderRadius:8,padding:10}}>
+    <Text style={{fontWeight:"700",color:c.accent}}>{busy?"Zapisywanie…":review?"Zaktualizuj zatwierdzenie":"Zatwierdź księgowanie"}</Text>
    </Pressable>
-   {error?<Text accessibilityRole="alert" style={{color:"#b91c1c"}}>{error}</Text>:null}
+   {error?<Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text>:null}
  </View>;
 }

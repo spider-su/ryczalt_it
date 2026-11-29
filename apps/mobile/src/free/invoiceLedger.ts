@@ -7,6 +7,7 @@ export type InvoiceKind = "standard" | "correction" | "advance" | "final" | "oth
 export type AccountingClassification = "unclassified" | "taxable" | "exempt" | "outside_scope";
 export interface KsefInvoice {
   ksefId: string;
+  invoiceNumber?: string;
   taxpayerNip: string;
   direction: InvoiceDirection;
   kind: InvoiceKind;

@@ -1,3 +1,4 @@
+import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { loadTaxSettings, saveTaxSettings, settingsForMonth, type TaxSettings } from "./taxSettings";
@@ -98,9 +99,9 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
   </View>;
 }
 const styles = StyleSheet.create({
-  container: {gap:12}, heading:{fontSize:17,fontWeight:"700",color:"#132a48"},
-  label:{fontWeight:"600",color:"#132a48"},hint:{color:"#64748b",lineHeight:21},
-  input:{borderWidth:1,borderColor:"#cbd5e1",borderRadius:10,padding:12,backgroundColor:"white"},
-  link:{paddingVertical:12,paddingHorizontal:8},action:{fontWeight:"700",color:"#1565c0"},
-  row:{flexDirection:"row",justifyContent:"space-between"},error:{color:"#b91c1c"},
+  container: {gap:12}, heading:{fontSize:17,fontWeight:"700",color:c.text},
+  label:{fontWeight:"600",color:c.text},hint:{color:c.secondary,lineHeight:21},
+  input:{borderWidth:1,borderColor:c.border,borderRadius:10,padding:12,backgroundColor:c.surface},
+  link:{paddingVertical:12,paddingHorizontal:8},action:{fontWeight:"700",color:c.accent},
+  row:{flexDirection:"row",justifyContent:"space-between"},error:{color:c.danger},
 });
