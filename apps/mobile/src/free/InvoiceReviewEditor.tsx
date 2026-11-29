@@ -12,8 +12,11 @@ function toPln(minor:string):string {
  return `${amount/100n},${(amount%100n).toString().padStart(2,"0")}`;
 }
 export function InvoiceReviewEditor({nip,invoice,review,onSaved}:{
- nip:string;invoice:KsefInvoice;review?:InvoiceReview;onSaved:()=>void;
+ nip:string;invoice:KsefInvoice & { lastDocumentKsefId?:string };review?:InvoiceReview;onSaved:()=>void;
 }){
+ const latestId=invoice.lastDocumentKsefId??invoice.ksefId;
+ const requiresNewApproval=latestId!==invoice.ksefId && review?.approvedThroughKsefId!==latestId;
+ const approved=Boolean(review)&&!requiresNewApproval;
  const [deductible,setDeductible]=useState(review?.deductibleVatMinor===undefined?"":toPln(review.deductibleVatMinor));
  const [accountingMonth,setAccountingMonth]=useState(review?.accountingMonth??invoice.issueDate.slice(0,7));
  useEffect(()=>{
@@ -33,6 +36,7 @@ export function InvoiceReviewEditor({nip,invoice,review,onSaved}:{
      throw Error("VAT do odliczenia nie może przekraczać VAT faktury");
    await saveInvoiceReview(nip,invoice.issueDate.slice(0,7),{
       ksefId:invoice.ksefId,direction:invoice.direction,accountingMonth,
+      approvedThroughKsefId:latestId,
       ...(vat!==undefined?{deductibleVatMinor:vat.toString()}:{})
    });
    onSaved();
@@ -40,8 +44,8 @@ export function InvoiceReviewEditor({nip,invoice,review,onSaved}:{
   finally{setBusy(false);}
  }
  return <View style={{gap:6,paddingTop:6}}>
-   <Text style={{fontWeight:"600",color:review?"#047857":"#b45309"}}>
-    {review?"Zatwierdzono dane księgowe":"Wymaga zatwierdzenia danych księgowych"}
+   <Text style={{fontWeight:"600",color:approved?"#047857":"#b45309"}}>
+    {approved?"Zatwierdzono aktualną wersję księgowania":requiresNewApproval?"Nowa korekta KSeF — ponownie zatwierdź kwoty i VAT":"Wymaga zatwierdzenia danych księgowych"}
    </Text>
    <Text>Miesiąc księgowania (RRRR-MM)</Text>
    <TextInput accessibilityLabel="Miesiąc księgowania" value={accountingMonth}
