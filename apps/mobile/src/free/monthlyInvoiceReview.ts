@@ -13,6 +13,7 @@ function context(path:string):string {return path.slice(FS.documentDirectory!.le
 export type InvoiceReview = {
  ksefId:string; direction:"issued"|"received"; accountingMonth:string;
  deductibleVatMinor?:string; // explicit override; absence uses the supplier VAT rule
+ approvedThroughKsefId?:string; // last KSeF correction explicitly reviewed
  bookedNetPlnMinor?:string; // verified PLN net or signed correction delta
  bookedVatPlnMinor?:string; // verified PLN VAT or signed correction delta
  nbpRateScaled?:string; // exact four-decimal NBP rate, 10000 = 1.0000
@@ -43,6 +44,8 @@ function validate(review:InvoiceReview):void {
  if(review.nbpRateScaled !== undefined && (!/^\d+$/.test(review.nbpRateScaled) || BigInt(review.nbpRateScaled) <= 0n ||
     !/^\d{4}-\d{2}-\d{2}$/.test(review.nbpEffectiveDate??"")))
    throw Error("Invalid NBP provenance");
+ if(review.approvedThroughKsefId!==undefined && !/^[A-Za-z0-9-]{1,160}$/.test(review.approvedThroughKsefId))
+   throw Error("Invalid approved KSeF document");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)
    throw Error("Sales invoice must not have deductible VAT");
 }

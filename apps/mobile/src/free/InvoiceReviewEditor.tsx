@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
+import type { EffectiveInvoice } from "./effectiveInvoices";
 import { saveInvoiceReview, type InvoiceReview } from "./monthlyInvoiceReview";
 import { deductiblePurchaseVat, vatCategory, type SupplierVatRules } from "./purchaseVatRules";
 
@@ -8,7 +9,7 @@ function pln(minor: bigint): string {
   return `${minor / 100n},${(minor % 100n).toString().padStart(2, "0")} PLN`;
 }
 export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSaved }: {
-  nip: string; invoice: KsefInvoice; review?: InvoiceReview;
+  nip: string; invoice: KsefInvoice | EffectiveInvoice; review?: InvoiceReview;
   supplierRules: SupplierVatRules; onSaved: () => void;
 }) {
   const [accountingMonth, setAccountingMonth] = useState(review?.accountingMonth ?? invoice.issueDate.slice(0, 7));
@@ -17,6 +18,9 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
   useEffect(() => {
     setAccountingMonth(review?.accountingMonth ?? invoice.issueDate.slice(0, 7));
   }, [review?.accountingMonth, invoice.issueDate]);
+  const latestId = "lastDocumentKsefId" in invoice ? invoice.lastDocumentKsefId : invoice.ksefId;
+  const needsCorrectionReview = latestId !== invoice.ksefId &&
+    review?.approvedThroughKsefId !== latestId;
   const supported = invoice.kind === "standard" && invoice.currency === "PLN";
   const automatic = supported && invoice.direction === "received"
     ? deductiblePurchaseVat(invoice, supplierRules) : null;
@@ -33,6 +37,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         ksefId: invoice.ksefId,
         direction: invoice.direction,
         accountingMonth,
+        approvedThroughKsefId: latestId,
         ...(invoice.direction === "received" ? {
           deductibleVatMinor: (override ?? deductible ?? 0n).toString(),
         } : {}),
@@ -67,6 +72,10 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         <Text>Zapisz miesiąc księgowania</Text>
       </Pressable>
     </> : null}
+    {needsCorrectionReview ? <Pressable accessibilityRole="button" disabled={busy || !supported}
+      onPress={() => void save()} style={{padding:10,backgroundColor:"#dbeafe",borderRadius:8}}>
+      <Text style={{fontWeight:"700"}}>Zatwierdź najnowszą korektę KSeF ({latestId})</Text>
+    </Pressable> : null}
     {error ? <Text accessibilityRole="alert" style={{color:"#b91c1c"}}>{error}</Text> : null}
   </View>;
 }

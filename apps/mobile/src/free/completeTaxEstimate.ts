@@ -8,6 +8,7 @@ import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
 import type { SupplierVatRules } from "./purchaseVatRules";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -41,12 +42,17 @@ export function estimateCompleteTaxes(
   factsByMonth: Readonly<Record<string, MonthlyTaxFacts | null>>,
   reviews: Readonly<Record<string, InvoiceReview>> = {},
   supplierVatRules: SupplierVatRules = {},
+  correctionLinks: Readonly<Record<string, string>> = {},
 ): CompleteTaxEstimate {
   if (!target.startsWith("2026-"))
     return {
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
+  const projection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
+  if (projection.unresolved.length) return {
+    missing: projection.unresolved.map(issue => `Korekta KSeF ${issue.ksefId}: ${issue.reason}`),
+  };
   const assumptions: string[] = [];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
@@ -79,11 +85,18 @@ export function estimateCompleteTaxes(
       missing.push("Brak pełnej synchronizacji KSeF za " + month);
       break;
     }
-    const invoices = ledger.invoices.filter(
+    const invoices = projection.invoices.filter(
       (i) =>
         (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
         month,
     );
+    const stale = invoices.find(i => i.correctionCount > 0 &&
+      reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId);
+    if (stale) {
+      missing.push("Zatwierdź najnowszą korektę KSeF dla faktury " + stale.ksefId +
+        " (ostatni dokument: " + stale.lastDocumentKsefId + ")");
+      break;
+    }
     const unresolved = invoices.find(i =>
       resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules) === null);
     if (unresolved) {

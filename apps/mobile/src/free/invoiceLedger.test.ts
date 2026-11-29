@@ -8,12 +8,6 @@ const invoice: KsefInvoice = {
 };
 const ledger = { taxpayerNip: invoice.taxpayerNip, invoices: [] as KsefInvoice[] };
 describe("KSeF-only ledger", () => {
-  it("deduplicates repeated sync and preserves accounting classification", () => {
-    const first = mergeKsefInvoices(ledger, [{ ...invoice, classification: "taxable" }]);
-    const next = mergeKsefInvoices(first, [invoice, invoice]);
-    expect(next.invoices).toHaveLength(1);
-    expect(next.invoices[0]?.classification).toBe("taxable");
-  });
   it("enriches old immutable invoice records with KSeF seller metadata", () => {
     const original=mergeKsefInvoices(ledger,[invoice]);
     const updated=mergeKsefInvoices(original,[{...invoice,
@@ -23,6 +17,12 @@ describe("KSeF-only ledger", () => {
     });
     expect(original.invoices[0]?.sellerNip).toBeUndefined();
     expect(() => mergeKsefInvoices(updated,[{...invoice,sellerNip:"2222222222"}])).toThrow("Conflicting");
+  });
+  it("deduplicates repeated sync and preserves accounting classification", () => {
+    const first = mergeKsefInvoices(ledger, [{ ...invoice, classification: "taxable" }]);
+    const next = mergeKsefInvoices(first, [invoice, invoice]);
+    expect(next.invoices).toHaveLength(1);
+    expect(next.invoices[0]?.classification).toBe("taxable");
   });
   it("rejects conflicting source documents while keeping classification", () => {
     const first = mergeKsefInvoices(ledger, [{ ...invoice, classification: "taxable" }]);

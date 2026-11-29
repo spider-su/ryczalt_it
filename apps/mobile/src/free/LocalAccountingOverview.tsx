@@ -4,6 +4,8 @@ import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { InvoiceLedger } from "./invoiceLedger";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
+import { loadCorrectionLinks } from "./correctionLinks";
 import { loadTaxSettings, type TaxSettings } from "./taxSettings";
 import { estimateCompleteTaxes, monthsSince2026, type CompleteTaxEstimate } from "./completeTaxEstimate";
 import { loadMonthlyTaxFacts, type MonthlyTaxFacts } from "./monthlyTaxFacts";
@@ -26,6 +28,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
   const [taxSettings, setTaxSettings] = useState<TaxSettings[]>([]);
   const [factsHistory, setFactsHistory] = useState<Record<string, MonthlyTaxFacts | null>>({});
   const [invoiceReviews, setInvoiceReviews] = useState<Record<string, InvoiceReview>>({});
+  const [correctionLinks, setCorrectionLinks] = useState<Record<string, string>>({});
   const [supplierVatRules, setSupplierVatRules] = useState<SupplierVatRules>({});
   const [factsMonth, setFactsMonth] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -38,8 +41,13 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     let active = true;
     setLoadedNip(null);
     setLedger({ taxpayerNip: nip, invoices: [] });
+    setCorrectionLinks({});
     setLoadError(null);
-    void Promise.all([readInvoiceLedger(nip), loadTaxSettings(nip), loadSupplierVatRules(nip)]).then(([saved, settings, suppliers]) => { if (active) { setLedger(saved); setTaxSettings(settings); setSupplierVatRules(suppliers); setLoadedNip(nip); } })
+    void Promise.all([readInvoiceLedger(nip), loadTaxSettings(nip), loadCorrectionLinks(nip), loadSupplierVatRules(nip)])
+      .then(([saved, settings, links, suppliers]) => { if (active) {
+        setLedger(saved); setTaxSettings(settings); setCorrectionLinks(links);
+        setSupplierVatRules(suppliers); setLoadedNip(nip);
+      } })
       .catch(() => { if (active) setLoadError("Nie można odczytać zapisanych faktur."); });
     return () => { active = false; };
   }, [nip]);
@@ -63,7 +71,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     if (syncing) return;
     setSyncing(true);
     setSyncError(null);
-    try { await synchronizeKsefHistory(nip, (current, total, target) => setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`)); setLedger(await readInvoiceLedger(nip)); }
+    try { await synchronizeKsefHistory(nip, (current, total, target) => setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`)); const [saved, links] = await Promise.all([readInvoiceLedger(nip), loadCorrectionLinks(nip)]); setLedger(saved); setCorrectionLinks(links); }
     catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       try { setLedger(await readInvoiceLedger(nip)); setSyncError(`Nie ukończono synchronizacji: ${message}. Zapisane faktury pozostają dostępne.`); }
@@ -71,12 +79,13 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     }
     finally { setSyncProgress(null); setSyncing(false); }
   }
-  const summary = summarizeKsefMonth(ledger, month);
+  const projection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
+  const summary = summarizeKsefMonth(ledger, month, correctionLinks);
   const formatSync = (value: string) => new Date(value).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
   const estimate: CompleteTaxEstimate = month >= "2026-01" && factsMonth === month
-    ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews, supplierVatRules)
+    ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews, supplierVatRules, correctionLinks)
     : { missing: ["Wczytywanie danych księgowych miesiąca"] };
-  const monthly = ledger.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
+  const monthly = projection.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
   const visible = monthly.filter((invoice) => direction === "all" || invoice.direction === direction);
   const money = (minor: string, currency: string) => {
     const amount = BigInt(minor); const absolute = amount < 0n ? -amount : amount;
@@ -84,7 +93,10 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
   };
   return <View style={styles.container}>
     <View style={styles.monthRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" disabled={month <= "2026-01"} accessibilityState={{ disabled: month <= "2026-01" }} onPress={() => setMonth((m) => monthOffset(m, -1))} style={[styles.nav, month <= "2026-01" && styles.disabledNav]}><Text>‹</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" disabled={month <= "2026-01"}
+       accessibilityState={{ disabled: month <= "2026-01" }}
+       onPress={() => setMonth((m) => monthOffset(m, -1))}
+       style={[styles.nav, month <= "2026-01" && styles.disabledNav]}><Text>‹</Text></Pressable>
       <Text style={styles.title}>{month}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Następny miesiąc" onPress={() => setMonth((m) => monthOffset(m, 1))} style={styles.nav}><Text>›</Text></Pressable>
     </View>
@@ -97,12 +109,16 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
       <View style={styles.metrics}><View style={styles.metric}><Text style={styles.muted}>Sprzedaż</Text><Text style={styles.title}>{summary.issuedCount}</Text></View><View style={styles.metric}><Text style={styles.muted}>Zakupy</Text><Text style={styles.title}>{summary.receivedCount}</Text></View></View>
       <View style={styles.filters}>{([["all", "Wszystkie"], ["issued", "Sprzedaż"], ["received", "Zakupy"]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: direction === value }} onPress={() => setDirection(value)} style={[styles.filter, direction === value && styles.activeFilter]}><Text style={direction === value ? styles.activeText : styles.muted}>{label}</Text></Pressable>)}</View>
       <Text style={styles.muted}>{ledger.synchronizedMonths?.[month] ? `Ostatnia synchronizacja tego miesiąca: ${formatSync(ledger.synchronizedMonths[month])}` : "Synchronizacja nie została wykonana. Brak lokalnych faktur nie oznacza braku faktur w KSeF."}</Text>
-      {visible.length === 0 ? <Text style={styles.muted}>Brak zapisanych faktur dla wybranego miesiąca i filtra.</Text> : visible.map((invoice) => <View key={invoice.ksefId} style={styles.invoiceRow}><View style={styles.row}><Text style={styles.title}>{invoice.direction === "issued" ? "Sprzedaż" : "Zakup"}</Text><Text style={styles.amount}>{money(invoice.grossMinor, invoice.currency)}</Text></View><Text style={styles.muted}>{invoice.issueDate} • {invoice.kind === "correction" ? "Korekta" : "Faktura"}</Text><Text style={styles.muted} numberOfLines={1}>KSeF: {invoice.ksefId}</Text><Text style={styles.muted}>Netto: {money(invoice.netMinor, invoice.currency)} • VAT: {money(invoice.vatMinor, invoice.currency)}</Text>
+      {projection.unresolved.map(issue => <Text accessibilityRole="alert" key={issue.ksefId} style={styles.muted}>• Korekta {issue.ksefId}: {issue.reason}. Wymaga weryfikacji przed obliczeniem podatków.</Text>)}
+      {visible.length === 0 ? <Text style={styles.muted}>Brak zapisanych faktur dla wybranego miesiąca i filtra.</Text> : visible.map((invoice) => <View key={invoice.ksefId} style={styles.invoiceRow}><View style={styles.row}><Text style={styles.title}>{invoice.direction === "issued" ? "Sprzedaż" : "Zakup"}</Text><Text style={styles.amount}>{money(invoice.grossMinor, invoice.currency)}</Text></View><Text style={styles.muted}>{invoice.issueDate} • {invoice.correctionCount ? `Po ${invoice.correctionCount} korektach` : "Faktura"}</Text><Text style={styles.muted} numberOfLines={1}>KSeF: {invoice.lastDocumentKsefId}</Text>
+        {invoice.correctionCount ? <Text style={styles.muted}>Wartości końcowe: pierwotna i {invoice.correctionCount} korekt • ostatnia {invoice.lastCorrectionDate}</Text> : null}<Text style={styles.muted}>Netto: {money(invoice.netMinor, invoice.currency)} • VAT: {money(invoice.vatMinor, invoice.currency)}</Text>
         {invoice.currency !== "PLN" || invoice.kind !== "standard" ?
-          <ExceptionalInvoiceEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]}
-            rules={supplierVatRules} onSaved={() => void refreshReviews()} /> :
-          <InvoiceReviewEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]}
-            supplierRules={supplierVatRules} onSaved={() => void refreshReviews()} />}
+         <ExceptionalInvoiceEditor nip={nip} invoice={invoice}
+           review={invoiceReviews[invoice.ksefId]} rules={supplierVatRules}
+           onSaved={() => void refreshReviews()} /> :
+         <InvoiceReviewEditor nip={nip} invoice={invoice}
+           review={invoiceReviews[invoice.ksefId]} supplierRules={supplierVatRules}
+           onSaved={() => void refreshReviews()} />}
       </View>)}
     </> : <>
       <Text style={styles.title}>Gotowość rozliczenia</Text>

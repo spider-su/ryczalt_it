@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
+import type { EffectiveInvoice } from "./effectiveInvoices";
 import { saveInvoiceReview, type InvoiceReview } from "./monthlyInvoiceReview";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { fetchNbpRate, netPlnFromNbp, type NbpVerifiedRate } from "./nbpInvoiceFx";
@@ -19,7 +20,7 @@ function toDisplay(minor?: string): string {
   return `${value < 0n ? "-" : ""}${abs / 100n},${(abs % 100n).toString().padStart(2, "0")}`;
 }
 export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved }: {
-  nip: string; invoice: KsefInvoice; review?: InvoiceReview;
+  nip: string; invoice: KsefInvoice | EffectiveInvoice; review?: InvoiceReview;
   rules: SupplierVatRules; onSaved: () => void;
 }) {
   const [net, setNet] = useState(toDisplay(review?.bookedNetPlnMinor));
@@ -63,6 +64,7 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
           : BigInt(override) <= 0n && BigInt(override) >= bookedVat);
       await saveInvoiceReview(nip, invoice.issueDate.slice(0, 7), {
         ksefId: invoice.ksefId, direction: invoice.direction, accountingMonth,
+        approvedThroughKsefId: "lastDocumentKsefId" in invoice ? invoice.lastDocumentKsefId : invoice.ksefId,
         bookedNetPlnMinor, bookedVatPlnMinor,
         ...(nbpRate && bookedNetPlnMinor === netPlnFromNbp(invoice.netMinor, nbpRate.rateScaled) ?
           { nbpRateScaled: nbpRate.rateScaled, nbpEffectiveDate: nbpRate.effectiveDate } :

@@ -11,16 +11,18 @@ export interface KsefInvoice {
   direction: InvoiceDirection;
   kind: InvoiceKind;
   issueDate: string;
-  saleDate?: string;
   currency: string;
   grossMinor: string;
   netMinor: string;
   vatMinor: string;
   vatPlnMinor?: string;
   correctionOf?: string;
+  saleDate?: string;
   sellerNip?: string;
   sellerName?: string;
   serviceDescription?: string;
+  /** FA(3) correction monetary fields represent signed changes to the referenced version. */
+  correctionAmountMode?: "delta";
   classification: AccountingClassification;
   source: "ksef";
 }
@@ -47,12 +49,14 @@ function validInvoice(invoice: KsefInvoice, nip: string): boolean {
   return invoice.source === "ksef" && invoice.taxpayerNip === nip &&
     /^\d{10}$/.test(nip) && Boolean(invoice.ksefId.trim()) &&
     validCalendarDate(invoice.issueDate) &&
-    (invoice.saleDate === undefined || validCalendarDate(invoice.saleDate)) && /^[A-Z]{3}$/.test(invoice.currency) &&
-    MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
-    (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
+    (invoice.saleDate === undefined || validCalendarDate(invoice.saleDate)) &&
     (invoice.sellerNip === undefined || /^\d{10}$/.test(invoice.sellerNip)) &&
     (invoice.sellerName === undefined || (invoice.sellerName.length > 0 && invoice.sellerName.length <= 200)) &&
     (invoice.serviceDescription === undefined || invoice.serviceDescription.length <= 1200) &&
+    /^[A-Z]{3}$/.test(invoice.currency) &&
+    MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
+    (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
+    (invoice.correctionAmountMode === undefined || (invoice.kind === "correction" && invoice.correctionAmountMode === "delta")) &&
     ["issued", "received"].includes(invoice.direction) &&
     ["standard", "correction", "advance", "final", "other"].includes(invoice.kind) &&
     ["unclassified", "taxable", "exempt", "outside_scope"].includes(invoice.classification);
@@ -76,20 +80,19 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
       const same = previous.taxpayerNip === invoice.taxpayerNip && previous.direction === invoice.direction &&
         previous.kind === invoice.kind && previous.issueDate === invoice.issueDate && previous.currency === invoice.currency &&
         previous.grossMinor === invoice.grossMinor && previous.netMinor === invoice.netMinor && previous.vatMinor === invoice.vatMinor &&
-        previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf && previous.source === invoice.source;
+        previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf &&
+        previous.correctionAmountMode === invoice.correctionAmountMode && previous.source === invoice.source;
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
-      // KSeF invoice monetary data is immutable; only append previously absent
-      // seller/service metadata recovered from the same authoritative XML.
-      for (const key of ["sellerNip", "sellerName", "serviceDescription", "saleDate"] as const) {
+      for (const key of ["saleDate", "sellerNip", "sellerName", "serviceDescription"] as const) {
         if (previous[key] !== undefined && invoice[key] !== undefined && previous[key] !== invoice[key])
-          throw new Error("Conflicting KSeF seller metadata");
+          throw new Error("Conflicting immutable KSeF metadata");
       }
       merged.set(invoice.ksefId, {
         ...previous,
+        saleDate: previous.saleDate ?? invoice.saleDate,
         sellerNip: previous.sellerNip ?? invoice.sellerNip,
         sellerName: previous.sellerName ?? invoice.sellerName,
         serviceDescription: previous.serviceDescription ?? invoice.serviceDescription,
-        saleDate: previous.saleDate ?? invoice.saleDate,
       });
     } else merged.set(invoice.ksefId, invoice);
   }

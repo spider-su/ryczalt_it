@@ -50,15 +50,16 @@ export function parseMinimalFa3(
     ?.getElementsByTagNameNS("*", "NIP")[0]
     ?.textContent?.trim();
   if (nip !== taxpayerNip) throw new Error("Invoice taxpayer mismatch");
+  const issueDate = first("P_1");
   const seller = elements("Podmiot1")[0];
   const sellerNip = seller?.getElementsByTagNameNS("*", "NIP")[0]?.textContent?.trim();
   const sellerName = seller?.getElementsByTagNameNS("*", "Nazwa")[0]?.textContent?.trim();
   const serviceDescription = elements("P_7")
     .map(node => node.textContent?.trim() ?? "")
     .filter(Boolean).join("; ").slice(0, 1200) || undefined;
-  const issueDate = first("P_1");
   const parsedSaleDate = first("P_6");
   const saleDate = parsedSaleDate && /^\d{4}-\d{2}-\d{2}$/.test(parsedSaleDate) ? parsedSaleDate : undefined;
+
   const currency = first("KodWaluty");
   const invoiceType = first("RodzajFaktury");
   if (
@@ -116,17 +117,27 @@ export function parseMinimalFa3(
   if (gross === null || net === null || vat === null)
     throw new Error("Invoice totals are incomplete");
   const vatPln = sum(/^P_14_[1-5]W$/);
+  const corrected = elements("DaneFaKorygowanej");
+  const references = corrected.map((element) =>
+    Array.from(element.getElementsByTagNameNS("*", "NrKSeFFaKorygowanej"))[0]?.textContent?.trim(),
+  ).filter((value): value is string => Boolean(value));
+  // The KSeF ID is the only safe automatic link. Invoice number alone may not be unique.
+  const correctionOf = kind === "correction" && corrected.length === 1 && references.length === 1
+    ? references[0] : undefined;
   return {
+    ...(kind === "correction"
+      ? { correctionOf, ...(invoiceType === "KOR" ? { correctionAmountMode: "delta" as const } : {}) }
+      : {}),
     vatPlnMinor: vatPln?.toString(),
     ...(sellerNip && /^\d{10}$/.test(sellerNip) ? { sellerNip } : {}),
     ...(sellerName ? { sellerName: sellerName.slice(0,200) } : {}),
     ...(serviceDescription ? { serviceDescription } : {}),
+    ...(saleDate ? { saleDate } : {}),
     ksefId,
     taxpayerNip,
     direction,
     kind,
     issueDate,
-    ...(saleDate ? { saleDate } : {}),
     currency,
     grossMinor: gross.toString(),
     netMinor: net.toString(),
