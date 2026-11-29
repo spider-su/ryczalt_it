@@ -6,6 +6,8 @@ import type { TaxSettings } from "./taxSettings";
 import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import type { SupplierVatRules } from "./purchaseVatRules";
+import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { projectEffectiveInvoices } from "./effectiveInvoices";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
@@ -39,6 +41,7 @@ export function estimateCompleteTaxes(
   target: string,
   factsByMonth: Readonly<Record<string, MonthlyTaxFacts | null>>,
   reviews: Readonly<Record<string, InvoiceReview>> = {},
+  supplierVatRules: SupplierVatRules = {},
   correctionLinks: Readonly<Record<string, string>> = {},
 ): CompleteTaxEstimate {
   if (!target.startsWith("2026-"))
@@ -46,11 +49,10 @@ export function estimateCompleteTaxes(
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
-  const correctionProjection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
-  if (correctionProjection.unresolved.length) {
-    return { missing: correctionProjection.unresolved.map(issue =>
-      `Korekta KSeF ${issue.ksefId}: ${issue.reason}`) };
-  }
+  const projection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
+  if (projection.unresolved.length) return {
+    missing: projection.unresolved.map(issue => `Korekta KSeF ${issue.ksefId}: ${issue.reason}`),
+  };
   const assumptions: string[] = [];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
@@ -83,42 +85,41 @@ export function estimateCompleteTaxes(
       missing.push("Brak pełnej synchronizacji KSeF za " + month);
       break;
     }
-    const invoices = correctionProjection.invoices.filter(
+    const invoices = projection.invoices.filter(
       (i) =>
         (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
         month,
     );
-    if (invoices.some((i) => i.currency !== "PLN" || i.kind !== "standard")) {
-      missing.push(
-        "Faktury " + month + " wymagają kursu PLN lub rozliczenia korekt",
-      );
+    const stale = invoices.find(i => i.correctionCount > 0 &&
+      reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId);
+    if (stale) {
+      missing.push("Zatwierdź najnowszą korektę KSeF dla faktury " + stale.ksefId +
+        " (ostatni dokument: " + stale.lastDocumentKsefId + ")");
       break;
     }
-    if (
-      invoices.some(
-        (i) =>
-          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction ||
-          (i.correctionCount > 0 && reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId),
-      )
-    ) {
-      missing.push("Zatwierdź księgowanie najnowszych wersji faktur KSeF za " + month);
+    const unresolved = invoices.find(i =>
+      resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules) === null);
+    if (unresolved) {
+      missing.push("Uzupełnij kwoty PLN lub korektę faktury " + unresolved.ksefId +
+        " (" + month + ", " + unresolved.currency + ", " + unresolved.kind + ") w zakładce Faktury");
       break;
     }
-    if (
-      invoices.some(
-        (i) =>
-          i.direction === "received" &&
-          (!/^\d+$/.test(reviews[i.ksefId]?.deductibleVatMinor ?? "") ||
-            BigInt(reviews[i.ksefId]?.deductibleVatMinor ?? "0") >
-              BigInt(i.vatMinor)),
-      )
-    ) {
-      missing.push("Zweryfikuj VAT do odliczenia z zakupów za " + month);
+    const normalized = invoices.map(i => ({
+      direction: i.direction,
+      amounts: resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules)!,
+    }));
+    // Standard KSeF invoices are classified automatically. Saved invoice
+    // overrides (including zero deductible VAT) remain authoritative.
+    if (invoices.some(i => i.direction === "received" &&
+        i.sellerNip !== undefined && !/^\d{10}$/.test(i.sellerNip))) {
+      missing.push("Nieprawidłowy NIP dostawcy za " + month);
       break;
     }
-    const income = invoices.filter((i) => i.direction === "issued");
-    if (income.some((i) => amount(i.netMinor) < 0n)) {
-      missing.push("Ujemny przychód wymaga korekty okresu " + month);
+    const income = normalized.filter(i => i.direction === "issued");
+    const revenue = income.reduce((total, i) => total + i.amounts.net, 0n);
+    if (revenue < 0n) {
+      missing.push("Ujemna suma przychodów po korektach za " + month +
+        " wymaga rozliczenia nadwyżki w kolejnym okresie");
       break;
     }
     if (Number(month.slice(0, 4)) !== taxYear) {
@@ -126,7 +127,6 @@ export function estimateCompleteTaxes(
       ytdRevenue = 0n;
       ytdPaidSocial = 0n;
     }
-    const revenue = income.reduce((total, i) => total + amount(i.netMinor), 0n);
     ytdRevenue += revenue;
     const facts = factsByMonth[month];
     if (facts && facts.month !== month) {
@@ -170,16 +170,9 @@ export function estimateCompleteTaxes(
     if (!facts && historical) {
       assumptions.push("Składki ZUS w " + month + " oszacowane jako opłacone według standardowego wymiaru.");
     }
-    const outputVat = income.reduce(
-      (total, i) => total + amount(i.vatMinor),
-      0n,
-    );
-    const inputVat = invoices
-      .filter((i) => i.direction === "received")
-      .reduce(
-        (total, i) => total + BigInt(reviews[i.ksefId]!.deductibleVatMinor!),
-        0n,
-      );
+    const outputVat = income.reduce((total, i) => total + i.amounts.vat, 0n);
+    const inputVat = normalized.filter(i => i.direction === "received")
+      .reduce((total, i) => total + i.amounts.deductibleVat, 0n);
     // January uses the saved opening credit; subsequent months inherit calculated carry-forward.
     result = calculateNativeMonth({
       revenueByRate: [{ rateBasisPoints: 1200, revenueMinor: revenue }],
@@ -204,7 +197,7 @@ export function estimateCompleteTaxes(
   if (missing.length || !result) {
     const verifiedEmpty =
       Boolean(ledger.synchronizedMonths?.[target]) &&
-      !correctionProjection.invoices.some(
+      !ledger.invoices.some(
         (invoice) =>
           (reviews[invoice.ksefId]?.accountingMonth ??
             invoice.issueDate.slice(0, 7)) === target,

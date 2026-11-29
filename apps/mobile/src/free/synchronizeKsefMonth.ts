@@ -24,7 +24,7 @@ export async function synchronizeKsefMonth(
   nip: string,
   month: string,
 ): Promise<InvoiceLedger> {
-  if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+  if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2026-01")
     throw new Error("Invalid taxpayer or month");
   if (activeCompanies.has(nip))
     throw new Error("Synchronization already in progress");
@@ -76,22 +76,35 @@ export async function synchronizeKsefMonth(
             (item) => item.ksefId === ref.ksefNumber && item.direction === direction,
           );
           if (existing) {
-            // Previous app versions stored monetary values but not the KSeF
-            // corrected-document identity. Re-read the immutable XML to
-            // enrich an encrypted metadata sidecar; never rewrite source files.
-            if (existing.kind === "correction" && !existing.correctionOf &&
-                !correctionLinks[existing.ksefId]) {
+            const needsCorrectionLink = existing.kind === "correction" && !existing.correctionOf &&
+              !correctionLinks[existing.ksefId];
+            const needsSupplier = existing.direction === "received" && !existing.sellerNip;
+            if (needsCorrectionLink || needsSupplier) {
+              // Re-read authoritative KSeF XML, but never silently overwrite
+              // original financial values or correction identities.
               const xml = await reader.downloadXml(auth.accessToken, ref.ksefNumber);
-              const updated = parseMinimalFa3(xml, ref.ksefNumber, nip, direction);
-              if (updated.kind !== existing.kind || updated.issueDate !== existing.issueDate ||
-                  updated.currency !== existing.currency || updated.netMinor !== existing.netMinor ||
-                  updated.vatMinor !== existing.vatMinor || updated.grossMinor !== existing.grossMinor ||
-                  updated.vatPlnMinor !== existing.vatPlnMinor) {
-                throw new Error("KSeF correction metadata does not match stored immutable invoice");
+              const recovered = parseMinimalFa3(xml, ref.ksefNumber, nip, direction);
+              if (recovered.kind !== existing.kind || recovered.issueDate !== existing.issueDate ||
+                  recovered.currency !== existing.currency || recovered.netMinor !== existing.netMinor ||
+                  recovered.vatMinor !== existing.vatMinor || recovered.grossMinor !== existing.grossMinor ||
+                  recovered.vatPlnMinor !== existing.vatPlnMinor) {
+                throw new Error("KSeF metadata does not match stored immutable invoice");
               }
-              if (updated.correctionOf && updated.correctionAmountMode === "delta") {
-                await whileActive(() => saveCorrectionLink(nip, existing.ksefId, updated.correctionOf!));
-                correctionLinks[existing.ksefId] = updated.correctionOf;
+              if (needsCorrectionLink && recovered.correctionOf &&
+                  recovered.correctionAmountMode === "delta") {
+                await whileActive(() => saveCorrectionLink(nip, existing.ksefId, recovered.correctionOf!));
+                correctionLinks[existing.ksefId] = recovered.correctionOf;
+              }
+              if (needsSupplier && recovered.sellerNip) {
+                const enriched = {
+                  ...existing,
+                  sellerNip: recovered.sellerNip,
+                  sellerName: recovered.sellerName,
+                  serviceDescription: recovered.serviceDescription,
+                  saleDate: recovered.saleDate,
+                };
+                await whileActive(() => persistInvoiceLedger({ taxpayerNip: nip, invoices: [enriched] }));
+                ledger = mergeKsefInvoices(ledger, [enriched]);
               }
             }
             continue;
