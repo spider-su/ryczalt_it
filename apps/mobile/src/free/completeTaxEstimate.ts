@@ -21,6 +21,7 @@ export type CompleteTaxEstimate = {
   zusPayableMinor?: string;
 };
 const YYYYMM = /^\d{4}-(0[1-9]|1[0-2])$/;
+const amount = (v: string): bigint => BigInt(v);
 export function monthsSince2026(target: string): string[] {
   if (!YYYYMM.test(target) || target < "2026-01" || target > "2099-12")
     throw Error("Invalid tax month");
