@@ -5,6 +5,12 @@ describe("FA3 invoice parser", () => {
   it("parses backend multi-rate fixture with integer precision", () => {
     expect(parseMinimalFa3(body, "id", "1111111111", "issued")).toMatchObject({netMinor: "15000", vatMinor: "2700", grossMinor: "17700"});
   });
+  it("keeps invoice-currency VAT separate from the PLN equivalent", () => {
+    const foreign = body.replace("PLN", "EUR").replace("</P_14_1>", "</P_14_1><P_14_1W>100</P_14_1W>");
+    expect(parseMinimalFa3(foreign, "id", "1111111111", "issued")).toMatchObject({
+      currency: "EUR", vatMinor: "2700", vatPlnMinor: "10000",
+    });
+  });
   it("rejects unrelated company, malformed XML and external entities", () => {
     expect(() => parseMinimalFa3(body, "id", "3333333333", "issued")).toThrow();
     expect(() => parseMinimalFa3('<!DOCTYPE x [<!ENTITY x SYSTEM "file:///x">]><Faktura>&x;</Faktura>', "id", "1111111111", "issued")).toThrow();

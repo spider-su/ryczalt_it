@@ -4,13 +4,13 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import { mergeKsefInvoices, type InvoiceLedger, type KsefInvoice } from "./invoiceLedger";
 import { readSecureLedger, deleteSecureLedger } from "./secureInvoiceLedger";
 
-type StorageCipher = { encryptInvoiceRecord(plaintext: string, context: string): Promise<string>; decryptInvoiceRecord(payload: string, context: string): Promise<string> };
+type StorageCipher = { decryptInvoiceRecord(payload: string, context: string): Promise<string> };
 function cipher(): StorageCipher {
   const module = requireOptionalNativeModule<StorageCipher>("RyczaltKsefCrypto");
   if (Platform.OS !== "android" || !module) throw new Error("Encrypted invoice storage unavailable");
   return module;
 }
-/** Records are encrypted and authenticated using a key held in Android Keystore. */
+/** Records are kept in the private app documents directory. */
 function root(nip: string): string {
   if (Platform.OS === "web" || !FS.documentDirectory) throw new Error("Android file storage unavailable");
   if (!/^\d{10}$/.test(nip)) throw new Error("Invalid taxpayer NIP");
@@ -25,12 +25,16 @@ async function ensure(path: string): Promise<void> {
 }
 async function atomicJson(path: string, value: unknown): Promise<void> {
   const temp = path + ".tmp";
-  await FS.writeAsStringAsync(temp, await cipher().encryptInvoiceRecord(JSON.stringify(value), path.slice(FS.documentDirectory!.length)));
+  await FS.writeAsStringAsync(temp, JSON.stringify(value));
   try { await FS.moveAsync({ from: temp, to: path }); }
   catch (error) { await FS.deleteAsync(temp, { idempotent: true }); throw error; }
 }
-async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await cipher().decryptInvoiceRecord(await FS.readAsStringAsync(path), path.slice(FS.documentDirectory!.length))) as unknown;
+async function readJson(path: string, legacy: Map<string, unknown>): Promise<unknown> {
+  const raw = await FS.readAsStringAsync(path);
+  if (!raw.startsWith("v1:")) return JSON.parse(raw) as unknown;
+  const value: unknown = JSON.parse(await cipher().decryptInvoiceRecord(raw, path.slice(FS.documentDirectory!.length)));
+  legacy.set(path, value);
+  return value;
 }
 function invoiceName(id: string): string {
   if (!/^[A-Za-z0-9-]{1,160}$/.test(id)) throw new Error("Unsafe KSeF identifier");
@@ -40,6 +44,7 @@ async function existing(path: string): Promise<boolean> {
   return (await FS.getInfoAsync(path)).exists;
 }
 async function loadFiles(nip: string): Promise<InvoiceLedger> {
+  const legacy = new Map<string, unknown>();
   const ledger: InvoiceLedger = { taxpayerNip: nip, invoices: [] };
   const base = root(nip);
   if (!(await existing(base))) return ledger;
@@ -53,13 +58,14 @@ async function loadFiles(nip: string): Promise<InvoiceLedger> {
       if (await existing(invoiceFolder)) {
         for (const file of await FS.readDirectoryAsync(invoiceFolder)) {
           if (!file.endsWith(".json")) continue;
-          const invoice = await readJson(invoiceFolder + file) as KsefInvoice;
+          const invoice = await readJson(invoiceFolder + file, legacy) as KsefInvoice;
+          if (invoiceName(invoice.ksefId) !== file || invoice.issueDate.slice(0, 7) !== year + "-" + m) throw new Error("Invoice path does not match the record");
           ledger.invoices.push(invoice);
         }
       }
       const marker = folder + "sync.json";
       if (await existing(marker)) {
-        const value = await readJson(marker) as { completedAt?: unknown };
+        const value = await readJson(marker, legacy) as { completedAt?: unknown };
         if (typeof value.completedAt !== "string" || !Number.isFinite(Date.parse(value.completedAt)))
           throw new Error("Corrupt sync marker");
         (ledger.synchronizedMonths ??= {})[year + "-" + m] = value.completedAt;
@@ -70,15 +76,18 @@ async function loadFiles(nip: string): Promise<InvoiceLedger> {
   validated.synchronizedMonths = ledger.synchronizedMonths;
   const timestamps = Object.values(ledger.synchronizedMonths ?? {}).sort();
   if (timestamps.length) validated.lastSuccessfulSync = timestamps[timestamps.length - 1];
+  // Convert only after validating the complete taxpayer ledger. Each rename is
+  // atomic and restarting after an interruption accepts either record format.
+  for (const [path, value] of legacy) await atomicJson(path, value);
   return validated;
 }
 /** Migration is idempotent; old secure ledger is deleted only after all invoices and markers persist. */
-export async function readInvoiceLedger(nip: string): Promise<InvoiceLedger> {
+async function readAndMigrate(nip: string): Promise<InvoiceLedger> {
   const base = root(nip);
   await ensure(base);
   const old = await readSecureLedger(nip);
   if (old.invoices.length || Object.keys(old.synchronizedMonths ?? {}).length) {
-    await persistInvoiceLedger(old);
+    await persistFiles(old);
     const saved = await loadFiles(nip);
     const checked = mergeKsefInvoices(saved, old.invoices);
     if (checked.invoices.length !== saved.invoices.length || Object.entries(old.synchronizedMonths ?? {}).some(([month, stamp]) => saved.synchronizedMonths?.[month] !== stamp))
@@ -88,7 +97,7 @@ export async function readInvoiceLedger(nip: string): Promise<InvoiceLedger> {
   return loadFiles(nip);
 }
 /** Append-only invoice files; correction invoices are independent records. */
-export async function persistInvoiceLedger(ledger: InvoiceLedger): Promise<void> {
+async function persistFiles(ledger: InvoiceLedger): Promise<void> {
   const nip = ledger.taxpayerNip;
   const verified = mergeKsefInvoices({ taxpayerNip: nip, invoices: [] }, ledger.invoices);
   for (const invoice of verified.invoices) {
@@ -96,18 +105,36 @@ export async function persistInvoiceLedger(ledger: InvoiceLedger): Promise<void>
     await ensure(folder);
     const path = folder + invoiceName(invoice.ksefId);
     if (await existing(path)) {
-      mergeKsefInvoices({ taxpayerNip: nip, invoices: [await readJson(path) as KsefInvoice] }, [invoice]);
+      mergeKsefInvoices({ taxpayerNip: nip, invoices: [await readJson(path, new Map()) as KsefInvoice] }, [invoice]);
     } else await atomicJson(path, invoice);
   }
   for (const [month, completedAt] of Object.entries(ledger.synchronizedMonths ?? {})) {
     if (!Number.isFinite(Date.parse(completedAt))) throw new Error("Invalid completion timestamp");
     const folder = monthDir(nip, month);
     await ensure(folder);
-    await atomicJson(folder + "sync.json", { completedAt });
+    const marker = folder + "sync.json";
+    if (await existing(marker)) {
+      const previous = await readJson(marker, new Map()) as { completedAt?: string };
+      if (previous.completedAt === completedAt) continue;
+    }
+    await atomicJson(marker, { completedAt });
   }
 }
-export async function deleteInvoiceLedger(nip: string): Promise<void> {
+async function deleteFiles(nip: string): Promise<void> {
   const base = root(nip);
   await FS.deleteAsync(base, { idempotent: true });
   await deleteSecureLedger(nip);
 }
+
+let pending: Promise<unknown> = Promise.resolve();
+function queue<T>(action: () => Promise<T>): Promise<T> {
+  const result = pending.then(action);
+  pending = result.catch(() => {});
+  return result;
+}
+export const readInvoiceLedger = (nip: string) => queue(() => readAndMigrate(nip));
+export const persistInvoiceLedger = (ledger: InvoiceLedger) => queue(() => persistFiles(ledger));
+export const deleteInvoiceLedger = (nip: string) => queue(() => deleteFiles(nip));
+
+export const invalidateInvoiceMonth = (nip: string, month: string) =>
+  queue(() => FS.deleteAsync(monthDir(nip, month) + "sync.json", { idempotent: true }));
