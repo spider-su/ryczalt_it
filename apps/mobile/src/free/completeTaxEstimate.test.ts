@@ -51,8 +51,25 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   expect(result.vatPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("Zatwierdź");
  });
- it("requires explicit paid facts for selected month",()=>{
+ it("assumes standard ZUS was paid for completed months without manual facts", () => {
+  const result = estimateCompleteTaxes(ledger, [cfg], "2026-02", {}, reviews);
+  expect(result.missing).toEqual([]);
+  expect(result.pitPayablePln).toBeDefined();
+  expect(result.vatPayablePln).toBe("2300");
+  expect(result.assumptions).toEqual(expect.arrayContaining([
+    expect.stringContaining("2026-01"),
+    expect.stringContaining("2026-02"),
+  ]));
+ });
+ it("actual payment records override historical standard assumptions", () => {
+  const result = estimateCompleteTaxes(ledger, [cfg], "2026-02", facts, reviews);
+  expect(result.missing).toEqual([]);
+  expect(result.pitPayablePln).toBe("1200");
+  expect(result.assumptions).toEqual([]);
+ });
+ it("never blocks completed months solely for missing contribution records",()=>{
   const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-01":facts["2026-01"]},reviews);
-  expect(result.missing[0]).toContain("zapłacone składki");
+  expect(result.missing).toEqual([]);
+  expect(result.assumptions?.[0]).toContain("2026-02");
  });
 });
