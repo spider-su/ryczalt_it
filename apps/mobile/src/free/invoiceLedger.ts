@@ -17,6 +17,9 @@ export interface KsefInvoice {
   vatMinor: string;
   vatPlnMinor?: string;
   correctionOf?: string;
+  sellerNip?: string;
+  sellerName?: string;
+  serviceDescription?: string;
   classification: AccountingClassification;
   source: "ksef";
 }
@@ -45,6 +48,9 @@ function validInvoice(invoice: KsefInvoice, nip: string): boolean {
     validCalendarDate(invoice.issueDate) && /^[A-Z]{3}$/.test(invoice.currency) &&
     MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
     (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
+    (invoice.sellerNip === undefined || /^\d{10}$/.test(invoice.sellerNip)) &&
+    (invoice.sellerName === undefined || (invoice.sellerName.length > 0 && invoice.sellerName.length <= 200)) &&
+    (invoice.serviceDescription === undefined || invoice.serviceDescription.length <= 1200) &&
     ["issued", "received"].includes(invoice.direction) &&
     ["standard", "correction", "advance", "final", "other"].includes(invoice.kind) &&
     ["unclassified", "taxable", "exempt", "outside_scope"].includes(invoice.classification);
@@ -70,6 +76,18 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
         previous.grossMinor === invoice.grossMinor && previous.netMinor === invoice.netMinor && previous.vatMinor === invoice.vatMinor &&
         previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf && previous.source === invoice.source;
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
+      // KSeF invoice monetary data is immutable; only append previously absent
+      // seller/service metadata recovered from the same authoritative XML.
+      for (const key of ["sellerNip", "sellerName", "serviceDescription"] as const) {
+        if (previous[key] !== undefined && invoice[key] !== undefined && previous[key] !== invoice[key])
+          throw new Error("Conflicting KSeF seller metadata");
+      }
+      merged.set(invoice.ksefId, {
+        ...previous,
+        sellerNip: previous.sellerNip ?? invoice.sellerNip,
+        sellerName: previous.sellerName ?? invoice.sellerName,
+        serviceDescription: previous.serviceDescription ?? invoice.serviceDescription,
+      });
     } else merged.set(invoice.ksefId, invoice);
   }
   return { ...ledger, invoices: [...merged.values()].sort((a, b) =>
