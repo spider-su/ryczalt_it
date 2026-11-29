@@ -4,6 +4,7 @@ import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { InvoiceLedger } from "./invoiceLedger";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 import { loadTaxSettings, type TaxSettings } from "./taxSettings";
 import { estimateCompleteTaxes, monthsSince2026, type CompleteTaxEstimate } from "./completeTaxEstimate";
 import { loadMonthlyTaxFacts, type MonthlyTaxFacts } from "./monthlyTaxFacts";
@@ -66,12 +67,13 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     }
     finally { setSyncProgress(null); setSyncing(false); }
   }
+  const projection = projectEffectiveInvoices(ledger.invoices);
   const summary = summarizeKsefMonth(ledger, month);
   const formatSync = (value: string) => new Date(value).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
   const estimate: CompleteTaxEstimate = month >= "2026-01" && factsMonth === month
     ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews)
     : { missing: ["Wczytywanie danych księgowych miesiąca"] };
-  const monthly = ledger.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
+  const monthly = projection.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
   const visible = monthly.filter((invoice) => direction === "all" || invoice.direction === direction);
   const money = (minor: string, currency: string) => {
     const amount = BigInt(minor); const absolute = amount < 0n ? -amount : amount;
@@ -92,7 +94,9 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
       <View style={styles.metrics}><View style={styles.metric}><Text style={styles.muted}>Sprzedaż</Text><Text style={styles.title}>{summary.issuedCount}</Text></View><View style={styles.metric}><Text style={styles.muted}>Zakupy</Text><Text style={styles.title}>{summary.receivedCount}</Text></View></View>
       <View style={styles.filters}>{([["all", "Wszystkie"], ["issued", "Sprzedaż"], ["received", "Zakupy"]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: direction === value }} onPress={() => setDirection(value)} style={[styles.filter, direction === value && styles.activeFilter]}><Text style={direction === value ? styles.activeText : styles.muted}>{label}</Text></Pressable>)}</View>
       <Text style={styles.muted}>{ledger.synchronizedMonths?.[month] ? `Ostatnia synchronizacja tego miesiąca: ${formatSync(ledger.synchronizedMonths[month])}` : "Synchronizacja nie została wykonana. Brak lokalnych faktur nie oznacza braku faktur w KSeF."}</Text>
-      {visible.length === 0 ? <Text style={styles.muted}>Brak zapisanych faktur dla wybranego miesiąca i filtra.</Text> : visible.map((invoice) => <View key={invoice.ksefId} style={styles.invoiceRow}><View style={styles.row}><Text style={styles.title}>{invoice.direction === "issued" ? "Sprzedaż" : "Zakup"}</Text><Text style={styles.amount}>{money(invoice.grossMinor, invoice.currency)}</Text></View><Text style={styles.muted}>{invoice.issueDate} • {invoice.kind === "correction" ? "Korekta" : "Faktura"}</Text><Text style={styles.muted} numberOfLines={1}>KSeF: {invoice.ksefId}</Text><Text style={styles.muted}>Netto: {money(invoice.netMinor, invoice.currency)} • VAT: {money(invoice.vatMinor, invoice.currency)}</Text>
+      {projection.unresolved.map(issue => <Text accessibilityRole="alert" key={issue.ksefId} style={styles.muted}>• Korekta {issue.ksefId}: {issue.reason}. Wymaga weryfikacji przed obliczeniem podatków.</Text>)}
+      {visible.length === 0 ? <Text style={styles.muted}>Brak zapisanych faktur dla wybranego miesiąca i filtra.</Text> : visible.map((invoice) => <View key={invoice.ksefId} style={styles.invoiceRow}><View style={styles.row}><Text style={styles.title}>{invoice.direction === "issued" ? "Sprzedaż" : "Zakup"}</Text><Text style={styles.amount}>{money(invoice.grossMinor, invoice.currency)}</Text></View><Text style={styles.muted}>{invoice.issueDate} • {invoice.correctionCount ? `Po ${invoice.correctionCount} korektach` : "Faktura"}</Text><Text style={styles.muted} numberOfLines={1}>KSeF: {invoice.lastDocumentKsefId}</Text>
+        {invoice.correctionCount ? <Text style={styles.muted}>Wartości końcowe: pierwotna i {invoice.correctionCount} korekt • ostatnia {invoice.lastCorrectionDate}</Text> : null}<Text style={styles.muted}>Netto: {money(invoice.netMinor, invoice.currency)} • VAT: {money(invoice.vatMinor, invoice.currency)}</Text>
         <InvoiceReviewEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]} onSaved={() => void refreshReviews()} />
       </View>)}
     </> : <>
