@@ -14,6 +14,16 @@ describe("KSeF-only ledger", () => {
     expect(next.invoices).toHaveLength(1);
     expect(next.invoices[0]?.classification).toBe("taxable");
   });
+  it("enriches old immutable invoice records with KSeF seller metadata", () => {
+    const original=mergeKsefInvoices(ledger,[invoice]);
+    const updated=mergeKsefInvoices(original,[{...invoice,
+      sellerNip:"1111111111",sellerName:"Supplier",serviceDescription:"Benzyna 95"}]);
+    expect(updated.invoices[0]).toMatchObject({
+      netMinor: "10000", sellerNip:"1111111111", serviceDescription:"Benzyna 95",
+    });
+    expect(original.invoices[0]?.sellerNip).toBeUndefined();
+    expect(() => mergeKsefInvoices(updated,[{...invoice,sellerNip:"2222222222"}])).toThrow("Conflicting");
+  });
   it("rejects conflicting source documents while keeping classification", () => {
     const first = mergeKsefInvoices(ledger, [{ ...invoice, classification: "taxable" }]);
     expect(() => mergeKsefInvoices(first, [{ ...invoice, grossMinor: "1" }])).toThrow("Conflicting");
