@@ -23,7 +23,7 @@ export async function synchronizeKsefMonth(
   nip: string,
   month: string,
 ): Promise<InvoiceLedger> {
-  if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+  if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2026-01")
     throw new Error("Invalid taxpayer or month");
   if (activeCompanies.has(nip))
     throw new Error("Synchronization already in progress");
