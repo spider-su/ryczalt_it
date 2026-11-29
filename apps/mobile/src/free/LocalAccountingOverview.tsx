@@ -33,6 +33,7 @@ import {
   type InvoiceReview,
 } from "./monthlyInvoiceReview";
 import { InvoiceReviewEditor } from "./InvoiceReviewEditor";
+import { MonthPaymentStatus } from "./MonthPaymentStatus";
 import { MonthlyTaxFactsEditor } from "./MonthlyTaxFactsEditor";
 import { loadKsefCredentialMetadata } from "./ksefCredentials";
 import { useNetworkState } from "expo-network";
@@ -611,6 +612,7 @@ export function LocalAccountingOverview({
             {mode === "taxes" ? (
               <>
                 {taxRows}
+                <MonthPaymentStatus key={`${nip}:${month}`} nip={nip} month={month} currentMonth={latestMonth} />
                 {settingsError ? (
                   <Text accessibilityRole="alert" style={styles.error}>
                     Nie można odczytać ustawień podatkowych.
