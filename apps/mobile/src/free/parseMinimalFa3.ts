@@ -116,7 +116,9 @@ export function parseMinimalFa3(
   const correctionOf = kind === "correction" && corrected.length === 1 && references.length === 1
     ? references[0] : undefined;
   return {
-    ...(kind === "correction" ? { correctionOf, correctionAmountMode: "delta" as const } : {}),
+    ...(kind === "correction"
+      ? { correctionOf, ...(invoiceType === "KOR" ? { correctionAmountMode: "delta" as const } : {}) }
+      : {}),
     vatPlnMinor: vatPln?.toString(),
     ksefId,
     taxpayerNip,
