@@ -12,13 +12,17 @@ function context(path:string):string {return path.slice(FS.documentDirectory!.le
 
 export type InvoiceReview = {
  ksefId:string; direction:"issued"|"received"; accountingMonth:string;
- deductibleVatMinor?:string; // required for received invoices, including explicit zero
- approvedThroughKsefId?:string; // the precise latest correction reviewed by the user
+ deductibleVatMinor?:string; // explicit override; absence uses the supplier VAT rule
+ approvedThroughKsefId?:string; // last KSeF correction explicitly reviewed
+ bookedNetPlnMinor?:string; // verified PLN net or signed correction delta
+ bookedVatPlnMinor?:string; // verified PLN VAT or signed correction delta
+ nbpRateScaled?:string; // exact four-decimal NBP rate, 10000 = 1.0000
+ nbpEffectiveDate?:string; // NBP table date
 };
 export type MonthInvoiceReviews = Record<string,InvoiceReview>;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
 const NIP=/^\d{10}$/;
-const MONEY=/^\d+$/;
+const MONEY=/^-?\d+$/;
 function file(nip:string,month:string):string {
  if(!NIP.test(nip)||!MONTH.test(month)||month<"2026-01")throw Error("Invalid invoice accounting period");
  if(Platform.OS==="web"||!FS.documentDirectory)throw Error("Native storage required");
@@ -28,8 +32,18 @@ function validate(review:InvoiceReview):void {
  if(!/^[A-Za-z0-9-]{1,160}$/.test(review.ksefId)||!MONTH.test(review.accountingMonth)||
     review.accountingMonth<"2026-01"||!["issued","received"].includes(review.direction))
    throw Error("Invalid invoice accounting review");
- if(review.direction==="received"&&!MONEY.test(review.deductibleVatMinor??""))
-   throw Error("Deductible purchase VAT must be explicitly confirmed, including zero");
+ if(review.deductibleVatMinor!==undefined&&!MONEY.test(review.deductibleVatMinor))
+   throw Error("Invalid deductible VAT override");
+ if((review.bookedNetPlnMinor===undefined)!==(review.bookedVatPlnMinor===undefined))
+   throw Error("Both PLN net and VAT are required");
+ if(review.bookedNetPlnMinor!==undefined&&(!MONEY.test(review.bookedNetPlnMinor)||
+     !MONEY.test(review.bookedVatPlnMinor??"")))
+   throw Error("Invalid verified PLN amounts");
+ if((review.nbpRateScaled === undefined) !== (review.nbpEffectiveDate === undefined))
+   throw Error("Incomplete NBP provenance");
+ if(review.nbpRateScaled !== undefined && (!/^\d+$/.test(review.nbpRateScaled) || BigInt(review.nbpRateScaled) <= 0n ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(review.nbpEffectiveDate??"")))
+   throw Error("Invalid NBP provenance");
  if(review.approvedThroughKsefId!==undefined && !/^[A-Za-z0-9-]{1,160}$/.test(review.approvedThroughKsefId))
    throw Error("Invalid approved KSeF document");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)

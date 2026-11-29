@@ -1,3 +1,6 @@
+import { ExceptionalInvoiceEditor } from "./ExceptionalInvoiceEditor";
+import { loadSupplierVatRules } from "./supplierVatStorage";
+import type { SupplierVatRules } from "./purchaseVatRules";
 import { useEffect, useRef, useState } from "react";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
@@ -40,7 +43,8 @@ export function monthOffset(month: string, delta: number): string {
   if (!year || !number || number < 1 || number > 12)
     throw new Error("Invalid month");
   const date = new Date(Date.UTC(year, number - 1 + delta, 1));
-  return date.toISOString().slice(0, 7);
+  const next = date.toISOString().slice(0, 7);
+  return next < "2026-01" ? "2026-01" : next;
 }
 type WorkspaceMode = "home" | "invoices" | "taxes";
 type Props = {
@@ -68,6 +72,7 @@ export function LocalAccountingOverview({
   const [credential, setCredential] = useState<
     "loading" | "saved" | "missing" | "error"
   >("loading");
+  const [supplierVatRules, setSupplierVatRules] = useState<SupplierVatRules>({});
   const [settingsError, setSettingsError] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -92,9 +97,9 @@ export function LocalAccountingOverview({
       });
     setSettingsLoaded(false);
     setSettingsError(false);
-    void loadTaxSettings(nip)
-      .then((value) => {
-        if (live) setTaxSettings(value);
+    void Promise.all([loadTaxSettings(nip), loadSupplierVatRules(nip)])
+      .then(([settings, rules]) => {
+        if (live) { setTaxSettings(settings); setSupplierVatRules(rules); }
       })
       .catch(() => {
         if (live) setSettingsError(true);
@@ -254,6 +259,7 @@ export function LocalAccountingOverview({
           month,
           factsHistory,
           invoiceReviews,
+          supplierVatRules,
           correctionLinks,
         )
       : {
@@ -534,6 +540,8 @@ export function LocalAccountingOverview({
                       (invoice.lastDocumentKsefId === invoice.ksefId ||
                         review.approvedThroughKsefId ===
                           invoice.lastDocumentKsefId);
+                    const exceptional = invoice.kind !== "standard" || invoice.currency !== "PLN";
+                    const automatic = !exceptional && invoice.lastDocumentKsefId === invoice.ksefId && !review;
                     const open = expanded === invoice.ksefId;
                     return (
                       <View style={styles.card} key={invoice.ksefId}>
@@ -565,9 +573,9 @@ export function LocalAccountingOverview({
                               KSeF: {invoice.lastDocumentKsefId}
                             </Text>
                             <Text
-                              style={approved ? styles.approved : styles.review}
+                              style={approved || automatic ? styles.approved : styles.review}
                             >
-                              {approved ? "Zatwierdzona" : "Do weryfikacji"}
+                              {approved ? "Zatwierdzona" : automatic ? "Rozliczana automatycznie" : "Do weryfikacji"}
                             </Text>
                           </View>
                           <Text style={styles.amount}>
@@ -585,14 +593,13 @@ export function LocalAccountingOverview({
                               Netto: {money(invoice.netMinor, invoice.currency)}{" "}
                               · VAT: {money(invoice.vatMinor, invoice.currency)}
                             </Text>
-                            <InvoiceReviewEditor
-                              nip={nip}
-                              invoice={invoice}
-                              review={review}
-                              onSaved={() =>
-                                setFactsRevision((value) => value + 1)
-                              }
-                            />
+                            {settingsLoaded && !settingsError ? (exceptional ? (
+                              <ExceptionalInvoiceEditor nip={nip} invoice={invoice} review={review}
+                                rules={supplierVatRules} onSaved={() => setFactsRevision(value => value + 1)} />
+                            ) : (
+                              <InvoiceReviewEditor nip={nip} invoice={invoice} review={review}
+                                supplierRules={supplierVatRules} onSaved={() => setFactsRevision(value => value + 1)} />
+                            )) : <Text style={styles.muted}>Ustawienia odliczenia VAT są jeszcze niedostępne.</Text>}
                           </>
                         ) : null}
                       </View>

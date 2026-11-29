@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
 const body = `<Faktura xmlns="http://crd.gov.pl/wzor/example/fa3"><Podmiot1><NIP>1111111111</NIP></Podmiot1><Podmiot2><NIP>2222222222</NIP></Podmiot2><Fa><KodWaluty>PLN</KodWaluty><RodzajFaktury>VAT</RodzajFaktury><P_1>2026-08-29</P_1><P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_13_2>50.00</P_13_2><P_14_2>4.00</P_14_2><P_15>177.00</P_15></Fa></Faktura>`;
 describe("FA3 invoice parser", () => {
+  it("retains sale date separately from issue date for NBP conversion", () => {
+    const dated=body.replace("<P_1>2026-08-29</P_1>","<P_1>2026-08-29</P_1><P_6>2026-08-28</P_6>");
+    expect(parseMinimalFa3(dated,"id","1111111111","issued")).toMatchObject({
+      issueDate:"2026-08-29",saleDate:"2026-08-28",
+    });
+  });
+  it("extracts the supplier and vehicle service from FA3", () => {
+    const fuel = body
+      .replace("<Podmiot1><NIP>1111111111</NIP></Podmiot1>",
+        "<Podmiot1><DaneIdentyfikacyjne><NIP>1111111111</NIP><Nazwa>Stacja Paliw</Nazwa></DaneIdentyfikacyjne></Podmiot1>")
+      .replace("<P_15>177.00</P_15>", "<P_15>177.00</P_15><FaWiersz><P_7>Benzyna 95</P_7></FaWiersz>");
+    expect(parseMinimalFa3(fuel, "id", "2222222222", "received")).toMatchObject({
+      sellerNip: "1111111111", sellerName: "Stacja Paliw", serviceDescription: "Benzyna 95",
+    });
+  });
   it("parses backend multi-rate fixture with integer precision", () => {
     expect(parseMinimalFa3(body, "id", "1111111111", "issued")).toMatchObject({netMinor: "15000", vatMinor: "2700", grossMinor: "17700"});
   });

@@ -8,6 +8,16 @@ const invoice: KsefInvoice = {
 };
 const ledger = { taxpayerNip: invoice.taxpayerNip, invoices: [] as KsefInvoice[] };
 describe("KSeF-only ledger", () => {
+  it("enriches old immutable invoice records with KSeF seller metadata", () => {
+    const original=mergeKsefInvoices(ledger,[invoice]);
+    const updated=mergeKsefInvoices(original,[{...invoice,
+      sellerNip:"1111111111",sellerName:"Supplier",serviceDescription:"Benzyna 95"}]);
+    expect(updated.invoices[0]).toMatchObject({
+      netMinor: "10000", sellerNip:"1111111111", serviceDescription:"Benzyna 95",
+    });
+    expect(original.invoices[0]?.sellerNip).toBeUndefined();
+    expect(() => mergeKsefInvoices(updated,[{...invoice,sellerNip:"2222222222"}])).toThrow("Conflicting");
+  });
   it("deduplicates repeated sync and preserves accounting classification", () => {
     const first = mergeKsefInvoices(ledger, [{ ...invoice, classification: "taxable" }]);
     const next = mergeKsefInvoices(first, [invoice, invoice]);

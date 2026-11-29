@@ -1,3 +1,4 @@
+import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
 import { changeCompany } from "./companyWrites";
 import { useEffect, useState } from "react";
 import {
@@ -24,7 +25,7 @@ import { TaxSettingsWizard } from "./TaxSettingsWizard";
 import { freeColors as c } from "./freePalette";
 
 type Screen = "home" | "invoices" | "taxes" | "settings";
-type SettingsSection = "company" | "tax" | "ksef";
+type SettingsSection = "company" | "tax" | "ksef" | "suppliers";
 const tabs = [
   ["home", "Pulpit"],
   ["invoices", "Faktury"],
@@ -244,6 +245,7 @@ function FreeContent() {
                 label="Dostęp do KSeF"
                 onPress={() => setSection("ksef")}
               />
+              <Action label="Dostawcy i odliczenie VAT" onPress={() => setSection("suppliers")} />
             </>
           ) : null}
           {company && section ? (
@@ -313,6 +315,7 @@ function FreeContent() {
           {company && section === "tax" ? (
             <TaxSettingsWizard nip={company.nip} />
           ) : null}
+          {company && section === "suppliers" ? <SupplierVatRulesEditor nip={company.nip} /> : null}
           {company && section === "ksef" ? (
             <KsefSetup nip={company.nip} />
           ) : null}

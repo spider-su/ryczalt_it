@@ -2,64 +2,81 @@ import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
+import type { EffectiveInvoice } from "./effectiveInvoices";
 import { saveInvoiceReview, type InvoiceReview } from "./monthlyInvoiceReview";
-function toMinor(value:string):bigint {
- const match=/^(\d+)(?:[,.](\d{1,2}))?$/.exec(value.trim());
- if(!match)throw Error("Podaj kwotę VAT do odliczenia, także 0 jeśli brak");
- return BigInt(match[1]!)*100n+BigInt((match[2]??"").padEnd(2,"0"));
+import { deductiblePurchaseVat, vatCategory, type SupplierVatRules } from "./purchaseVatRules";
+
+function pln(minor: bigint): string {
+  return `${minor / 100n},${(minor % 100n).toString().padStart(2, "0")} PLN`;
 }
-function toPln(minor:string):string {
- const amount=BigInt(minor);
- return `${amount/100n},${(amount%100n).toString().padStart(2,"0")}`;
-}
-export function InvoiceReviewEditor({nip,invoice,review,onSaved}:{
- nip:string;invoice:KsefInvoice & { lastDocumentKsefId?:string };review?:InvoiceReview;onSaved:()=>void;
-}){
- const latestId=invoice.lastDocumentKsefId??invoice.ksefId;
- const requiresNewApproval=latestId!==invoice.ksefId && review?.approvedThroughKsefId!==latestId;
- const approved=Boolean(review)&&!requiresNewApproval;
- const [deductible,setDeductible]=useState(review?.deductibleVatMinor===undefined?"":toPln(review.deductibleVatMinor));
- const [accountingMonth,setAccountingMonth]=useState(review?.accountingMonth??invoice.issueDate.slice(0,7));
- useEffect(()=>{
-  setDeductible(review?.deductibleVatMinor===undefined?"":toPln(review.deductibleVatMinor));
-  setAccountingMonth(review?.accountingMonth??invoice.issueDate.slice(0,7));
- },[review?.deductibleVatMinor,review?.accountingMonth,invoice.issueDate]);
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState<string|null>(null);
- async function approve(){
-  setError(null);setBusy(true);
-  try{
-   if(invoice.kind!=="standard"||invoice.currency!=="PLN")throw Error("Ta faktura wymaga osobnego księgowania");
-   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(accountingMonth)||accountingMonth<"2026-01")
-     throw Error("Nieprawidłowy miesiąc księgowania");
-   const vat=invoice.direction==="received"?toMinor(deductible):undefined;
-   if(vat!==undefined&&(BigInt(invoice.vatMinor)<0n||vat>BigInt(invoice.vatMinor)))
-     throw Error("VAT do odliczenia nie może przekraczać VAT faktury");
-   await saveInvoiceReview(nip,invoice.issueDate.slice(0,7),{
-      ksefId:invoice.ksefId,direction:invoice.direction,accountingMonth,
-      approvedThroughKsefId:latestId,
-      ...(vat!==undefined?{deductibleVatMinor:vat.toString()}:{})
-   });
-   onSaved();
-  }catch(e){setError(e instanceof Error?e.message:"Nie można zatwierdzić faktury");}
-  finally{setBusy(false);}
- }
- return <View style={{gap:6,paddingTop:6}}>
-   <Text style={{fontWeight:"600",color:approved?c.success:c.warning}}>
-    {approved?"Zatwierdzono aktualną wersję księgowania":requiresNewApproval?"Nowa korekta KSeF — ponownie zatwierdź kwoty i VAT":"Wymaga zatwierdzenia danych księgowych"}
-   </Text>
-   <Text>Miesiąc księgowania (RRRR-MM)</Text>
-   <TextInput accessibilityLabel="Miesiąc księgowania" value={accountingMonth}
-     onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
-   {invoice.direction==="received"?<>
-     <Text>Potwierdzony VAT do odliczenia (PLN, wpisz 0 jeżeli brak)</Text>
-     <TextInput accessibilityLabel="VAT do odliczenia" keyboardType="decimal-pad" value={deductible}
-      onChangeText={setDeductible} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
-   </>:<Text>Potwierdź przychód ryczałt 12% i VAT sprzedaży z faktury.</Text>}
-   <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void approve()}
-    style={{backgroundColor:c.accentSoft,borderRadius:8,padding:10}}>
-    <Text style={{fontWeight:"700",color:c.accent}}>{busy?"Zapisywanie…":review?"Zaktualizuj zatwierdzenie":"Zatwierdź księgowanie"}</Text>
-   </Pressable>
-   {error?<Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text>:null}
- </View>;
+export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSaved }: {
+  nip: string; invoice: KsefInvoice | EffectiveInvoice; review?: InvoiceReview;
+  supplierRules: SupplierVatRules; onSaved: () => void;
+}) {
+  const [accountingMonth, setAccountingMonth] = useState(review?.accountingMonth ?? invoice.issueDate.slice(0, 7));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setAccountingMonth(review?.accountingMonth ?? invoice.issueDate.slice(0, 7));
+  }, [review?.accountingMonth, invoice.issueDate]);
+  const latestId = "lastDocumentKsefId" in invoice ? invoice.lastDocumentKsefId : invoice.ksefId;
+  const needsCorrectionReview = latestId !== invoice.ksefId &&
+    review?.approvedThroughKsefId !== latestId;
+  const supported = invoice.kind === "standard" && invoice.currency === "PLN";
+  const automatic = supported && invoice.direction === "received"
+    ? deductiblePurchaseVat(invoice, supplierRules) : null;
+  const deductible = supported && invoice.direction === "received"
+    ? deductiblePurchaseVat(invoice, supplierRules, review?.deductibleVatMinor) : null;
+  const category = invoice.direction === "received" ? vatCategory(invoice, supplierRules) : null;
+  async function save(override?: bigint) {
+    setBusy(true); setError(null);
+    try {
+      if (!supported) throw Error("Faktura wymaga osobnego rozliczenia");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(accountingMonth) || accountingMonth < "2026-01")
+        throw Error("Nieprawidłowy miesiąc księgowania");
+      await saveInvoiceReview(nip, invoice.issueDate.slice(0,7), {
+        ksefId: invoice.ksefId,
+        direction: invoice.direction,
+        accountingMonth,
+        approvedThroughKsefId: latestId,
+        ...(invoice.direction === "received" ? {
+          deductibleVatMinor: (override ?? deductible ?? 0n).toString(),
+        } : {}),
+      });
+      onSaved();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Nie można zapisać korekty"); }
+    finally { setBusy(false); }
+  }
+  return <View style={{gap:6,paddingTop:6}}>
+    {invoice.direction === "received" ? <>
+      {invoice.sellerName ? <Text>Sprzedawca: {invoice.sellerName}{invoice.sellerNip ? ` • NIP ${invoice.sellerNip}` : ""}</Text> : null}
+      {invoice.serviceDescription ? <Text numberOfLines={2}>Pozycje: {invoice.serviceDescription}</Text> : null}
+      <Text style={{fontWeight:"600",color:c.success}}>
+        VAT do odliczenia: {deductible === null ? "wymaga odrębnego rozliczenia" : pln(deductible)}
+      </Text>
+      {automatic !== null ? <Text>Automatycznie: {category === "vehicle" ? "50% paliwo/pojazd" : "100% pozostałe"} z VAT faktury ({pln(BigInt(invoice.vatMinor))}). {review?.deductibleVatMinor !== undefined ? "Obowiązuje zapisany wyjątek dla tej faktury." : ""}</Text> : null}
+      <Text>Wyjątek dla tej faktury, jeżeli VAT nie podlega standardowemu odliczeniu:</Text>
+      <View style={{flexDirection:"row",gap:6}}>
+        {([["100%",100n],["50%",50n],["0%",0n]] as const).map(([label,percentage])=>
+          <Pressable key={label} accessibilityRole="button" disabled={busy || !supported}
+            onPress={() => void save((BigInt(invoice.vatMinor)*percentage+50n)/100n)}
+            style={{padding:9,backgroundColor:c.border,borderRadius:8,flex:1}}>
+            <Text>{label}</Text>
+          </Pressable>)}
+      </View>
+    </> : <Text>Przychód i VAT sprzedaży pobierane automatycznie z faktury KSeF (ryczałt 12%).</Text>}
+    {review?.accountingMonth !== undefined || accountingMonth !== invoice.issueDate.slice(0, 7) ? <>
+      <Text>Miesiąc księgowania (RRRR-MM)</Text>
+      <TextInput accessibilityLabel="Miesiąc księgowania" value={accountingMonth}
+        onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void save()} style={{padding:9,backgroundColor:c.accentSoft,borderRadius:8}}>
+        <Text>Zapisz miesiąc księgowania</Text>
+      </Pressable>
+    </> : null}
+    {needsCorrectionReview ? <Pressable accessibilityRole="button" disabled={busy || !supported}
+      onPress={() => void save()} style={{padding:10,backgroundColor:c.accentSoft,borderRadius:8}}>
+      <Text style={{fontWeight:"700"}}>Zatwierdź najnowszą korektę KSeF ({latestId})</Text>
+    </Pressable> : null}
+    {error ? <Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text> : null}
+  </View>;
 }
