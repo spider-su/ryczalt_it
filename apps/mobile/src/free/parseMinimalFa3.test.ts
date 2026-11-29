@@ -5,6 +5,12 @@ describe("FA3 invoice parser", () => {
   it("parses backend multi-rate fixture with integer precision", () => {
     expect(parseMinimalFa3(body, "id", "1111111111", "issued")).toMatchObject({netMinor: "15000", vatMinor: "2700", grossMinor: "17700"});
   });
+  it("retains sale date separately from issue date for NBP conversion", () => {
+    const dated=body.replace("<P_1>2026-08-29</P_1>","<P_1>2026-08-29</P_1><P_6>2026-08-28</P_6>");
+    expect(parseMinimalFa3(dated,"id","1111111111","issued")).toMatchObject({
+      issueDate:"2026-08-29",saleDate:"2026-08-28",
+    });
+  });
   it("extracts the supplier and vehicle service from FA3", () => {
     const fuel = body
       .replace("<Podmiot1><NIP>1111111111</NIP></Podmiot1>",
