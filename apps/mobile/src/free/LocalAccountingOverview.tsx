@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { InvoiceLedger } from "./invoiceLedger";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
 import { projectEffectiveInvoices } from "./effectiveInvoices";
+import { loadCorrectionLinks } from "./correctionLinks";
 import { loadTaxSettings, type TaxSettings } from "./taxSettings";
 import { estimateCompleteTaxes, monthsSince2026, type CompleteTaxEstimate } from "./completeTaxEstimate";
 import { loadMonthlyTaxFacts, type MonthlyTaxFacts } from "./monthlyTaxFacts";
@@ -23,6 +24,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
   const [taxSettings, setTaxSettings] = useState<TaxSettings[]>([]);
   const [factsHistory, setFactsHistory] = useState<Record<string, MonthlyTaxFacts | null>>({});
   const [invoiceReviews, setInvoiceReviews] = useState<Record<string, InvoiceReview>>({});
+  const [correctionLinks, setCorrectionLinks] = useState<Record<string, string>>({});
   const [factsMonth, setFactsMonth] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -34,8 +36,9 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     let active = true;
     setLoadedNip(null);
     setLedger({ taxpayerNip: nip, invoices: [] });
+    setCorrectionLinks({});
     setLoadError(null);
-    void Promise.all([readInvoiceLedger(nip), loadTaxSettings(nip)]).then(([saved, settings]) => { if (active) { setLedger(saved); setTaxSettings(settings); setLoadedNip(nip); } })
+    void Promise.all([readInvoiceLedger(nip), loadTaxSettings(nip), loadCorrectionLinks(nip)]).then(([saved, settings, links]) => { if (active) { setLedger(saved); setTaxSettings(settings); setCorrectionLinks(links); setLoadedNip(nip); } })
       .catch(() => { if (active) setLoadError("Nie można odczytać zapisanych faktur."); });
     return () => { active = false; };
   }, [nip]);
@@ -59,7 +62,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     if (syncing) return;
     setSyncing(true);
     setSyncError(null);
-    try { await synchronizeKsefHistory(nip, (current, total, target) => setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`)); setLedger(await readInvoiceLedger(nip)); }
+    try { await synchronizeKsefHistory(nip, (current, total, target) => setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`)); const [saved, links] = await Promise.all([readInvoiceLedger(nip), loadCorrectionLinks(nip)]); setLedger(saved); setCorrectionLinks(links); }
     catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       try { setLedger(await readInvoiceLedger(nip)); setSyncError(`Nie ukończono synchronizacji: ${message}. Zapisane faktury pozostają dostępne.`); }
@@ -67,11 +70,11 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
     }
     finally { setSyncProgress(null); setSyncing(false); }
   }
-  const projection = projectEffectiveInvoices(ledger.invoices);
-  const summary = summarizeKsefMonth(ledger, month);
+  const projection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
+  const summary = summarizeKsefMonth(ledger, month, correctionLinks);
   const formatSync = (value: string) => new Date(value).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
   const estimate: CompleteTaxEstimate = month >= "2026-01" && factsMonth === month
-    ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews)
+    ? estimateCompleteTaxes(ledger, taxSettings, month, factsHistory, invoiceReviews, correctionLinks)
     : { missing: ["Wczytywanie danych księgowych miesiąca"] };
   const monthly = projection.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
   const visible = monthly.filter((invoice) => direction === "all" || invoice.direction === direction);
