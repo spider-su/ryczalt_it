@@ -21,6 +21,29 @@ const reviews:Record<string,InvoiceReview>={
  "ID-2026-02":{ksefId:"ID-2026-02",direction:"issued",accountingMonth:"2026-02"},
 };
 describe("sequential offline PIT VAT ZUS integration",()=>{
+ it("continues into the next month after verified July-like correction",()=>{
+  const correction={...invoice("2026-01"), ksefId:"CORR-2026-01", kind:"correction" as const,
+    netMinor:"0",vatMinor:"0",grossMinor:"0"};
+  const confirmed={ ksefId:correction.ksefId,direction:"issued" as const,accountingMonth:"2026-01",
+    bookedNetPlnMinor:"-200000",bookedVatPlnMinor:"-46000"};
+  const result=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},
+    [cfg],"2026-02",facts,{...reviews,[correction.ksefId]:confirmed});
+  expect(result.missing).toEqual([]);
+  expect(result.pitPayablePln).toBe("1200");
+  expect(result.vatPayablePln).toBe("2300");
+ });
+ it("identifies which prior foreign currency invoice prevents calculation",()=>{
+  const foreign={...invoice("2026-01"), ksefId:"FX-2026-01",currency:"EUR"};
+  const blocked=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,foreign]},
+    [cfg],"2026-02",facts,reviews);
+  expect(blocked.missing[0]).toContain("FX-2026-01");
+  const approved={ksefId:foreign.ksefId,direction:"issued" as const,accountingMonth:"2026-01",
+    bookedNetPlnMinor:"420000",bookedVatPlnMinor:"0"};
+  const ready=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,foreign]},
+    [cfg],"2026-02",facts,{...reviews,[foreign.ksefId]:approved});
+  expect(ready.missing).toEqual([]);
+ });
+
  it("uses legacy January settings without new ZUS flags and does not ask to configure again",()=>{
   const legacy:TaxSettings={...cfg};
   delete legacy.jdgActive;
