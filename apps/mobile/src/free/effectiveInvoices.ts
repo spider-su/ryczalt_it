@@ -18,15 +18,18 @@ const add = (a: string, b: string): string => (BigInt(a) + BigInt(b)).toString()
  * number), including chains where a correction corrects a prior correction.
  * A branched/ambiguous chain or missing original is deliberately blocked.
  * Amounts are signed deltas, NOT replacement totals or separate invoices. */
-export function projectEffectiveInvoices(source: readonly KsefInvoice[]): CorrectionProjection {
+export function projectEffectiveInvoices(source: readonly KsefInvoice[], links: Readonly<Record<string, string>> = {}): CorrectionProjection {
+  const enriched = source.map(invoice => invoice.kind === "correction" && !invoice.correctionOf && links[invoice.ksefId]
+    ? { ...invoice, correctionOf: links[invoice.ksefId], correctionAmountMode: "delta" as const }
+    : invoice);
   const documents = new Map<string, KsefInvoice>();
   const errors = new Map<string, string>();
-  for (const invoice of source) {
+  for (const invoice of enriched) {
     if (documents.has(invoice.ksefId)) errors.set(invoice.ksefId, "Powielony identyfikator KSeF");
     documents.set(invoice.ksefId, invoice);
   }
   const children = new Map<string, KsefInvoice[]>();
-  for (const doc of source) {
+  for (const doc of enriched) {
     if (doc.kind !== "correction") continue;
     if (!doc.correctionOf || doc.correctionAmountMode !== "delta") {
       errors.set(doc.ksefId, "Korekta nie ma jednoznacznego powiązania lub trybu kwot");
@@ -47,7 +50,7 @@ export function projectEffectiveInvoices(source: readonly KsefInvoice[]): Correc
     list.push(doc);
     children.set(parent.ksefId, list);
   }
-  const roots = source.filter(d => d.kind !== "correction");
+  const roots = enriched.filter(d => d.kind !== "correction");
   const grouped: EffectiveInvoice[] = [];
   const applied = new Set<string>();
   for (const root of roots) {
