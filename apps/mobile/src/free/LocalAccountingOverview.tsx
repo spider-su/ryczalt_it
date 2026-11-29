@@ -16,7 +16,8 @@ export function monthOffset(month: string, delta: number): string {
   const [year, number] = month.split("-").map(Number);
   if (!year || !number || number < 1 || number > 12) throw new Error("Invalid month");
   const date = new Date(Date.UTC(year, number - 1 + delta, 1));
-  return date.toISOString().slice(0, 7);
+  const next = date.toISOString().slice(0, 7);
+  return next < "2026-01" ? "2026-01" : next;
 }
 export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "invoices" | "taxes" }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -82,7 +83,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
   };
   return <View style={styles.container}>
     <View style={styles.monthRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" onPress={() => setMonth((m) => monthOffset(m, -1))} style={styles.nav}><Text>‹</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" disabled={month <= "2026-01"} accessibilityState={{ disabled: month <= "2026-01" }} onPress={() => setMonth((m) => monthOffset(m, -1))} style={[styles.nav, month <= "2026-01" && styles.disabledNav]}><Text>‹</Text></Pressable>
       <Text style={styles.title}>{month}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Następny miesiąc" onPress={() => setMonth((m) => monthOffset(m, 1))} style={styles.nav}><Text>›</Text></Pressable>
     </View>
@@ -114,6 +115,7 @@ const styles = StyleSheet.create({
   container: { gap: 12, paddingVertical: 14 },
   monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   nav: { paddingHorizontal: 20, paddingVertical: 10, backgroundColor: "#e2e8f0", borderRadius: 10 },
+  disabledNav: { opacity: 0.35 },
   title: { fontWeight: "700", fontSize: 17, color: "#132a48" },
   muted: { color: "#64748b", lineHeight: 21 },
   metrics: { flexDirection: "row", gap: 8 },
