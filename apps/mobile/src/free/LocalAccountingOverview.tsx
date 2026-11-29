@@ -9,6 +9,7 @@ import { estimateCompleteTaxes, monthsSince2026, type CompleteTaxEstimate } from
 import { loadMonthlyTaxFacts, type MonthlyTaxFacts } from "./monthlyTaxFacts";
 import { loadMonthInvoiceReviews, type InvoiceReview } from "./monthlyInvoiceReview";
 import { InvoiceReviewEditor } from "./InvoiceReviewEditor";
+import { ExceptionalInvoiceEditor } from "./ExceptionalInvoiceEditor";
 import { loadSupplierVatRules } from "./supplierVatStorage";
 import type { SupplierVatRules } from "./purchaseVatRules";
 
@@ -97,7 +98,11 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
       <View style={styles.filters}>{([["all", "Wszystkie"], ["issued", "Sprzedaż"], ["received", "Zakupy"]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: direction === value }} onPress={() => setDirection(value)} style={[styles.filter, direction === value && styles.activeFilter]}><Text style={direction === value ? styles.activeText : styles.muted}>{label}</Text></Pressable>)}</View>
       <Text style={styles.muted}>{ledger.synchronizedMonths?.[month] ? `Ostatnia synchronizacja tego miesiąca: ${formatSync(ledger.synchronizedMonths[month])}` : "Synchronizacja nie została wykonana. Brak lokalnych faktur nie oznacza braku faktur w KSeF."}</Text>
       {visible.length === 0 ? <Text style={styles.muted}>Brak zapisanych faktur dla wybranego miesiąca i filtra.</Text> : visible.map((invoice) => <View key={invoice.ksefId} style={styles.invoiceRow}><View style={styles.row}><Text style={styles.title}>{invoice.direction === "issued" ? "Sprzedaż" : "Zakup"}</Text><Text style={styles.amount}>{money(invoice.grossMinor, invoice.currency)}</Text></View><Text style={styles.muted}>{invoice.issueDate} • {invoice.kind === "correction" ? "Korekta" : "Faktura"}</Text><Text style={styles.muted} numberOfLines={1}>KSeF: {invoice.ksefId}</Text><Text style={styles.muted}>Netto: {money(invoice.netMinor, invoice.currency)} • VAT: {money(invoice.vatMinor, invoice.currency)}</Text>
-        <InvoiceReviewEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]} supplierRules={supplierVatRules} onSaved={() => void refreshReviews()} />
+        {invoice.currency !== "PLN" || invoice.kind !== "standard" ?
+          <ExceptionalInvoiceEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]}
+            rules={supplierVatRules} onSaved={() => void refreshReviews()} /> :
+          <InvoiceReviewEditor nip={nip} invoice={invoice} review={invoiceReviews[invoice.ksefId]}
+            supplierRules={supplierVatRules} onSaved={() => void refreshReviews()} />}
       </View>)}
     </> : <>
       <Text style={styles.title}>Gotowość rozliczenia</Text>
