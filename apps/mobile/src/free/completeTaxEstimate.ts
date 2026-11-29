@@ -97,10 +97,11 @@ export function estimateCompleteTaxes(
     if (
       invoices.some(
         (i) =>
-          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction,
+          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction ||
+          (i.correctionCount > 0 && reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId),
       )
     ) {
-      missing.push("Zatwierdź księgowanie faktur KSeF za " + month);
+      missing.push("Zatwierdź księgowanie najnowszych wersji faktur KSeF za " + month);
       break;
     }
     if (
