@@ -29,6 +29,20 @@ async function atomicJson(path: string, value: unknown): Promise<void> {
   try { await FS.moveAsync({ from: temp, to: path }); }
   catch (error) { await FS.deleteAsync(temp, { idempotent: true }); throw error; }
 }
+async function replaceJson(path: string, value: unknown): Promise<void> {
+  const temp = path + ".tmp";
+  const backup = path + ".bak";
+  await FS.writeAsStringAsync(temp, JSON.stringify(value));
+  await FS.moveAsync({ from: path, to: backup });
+  try {
+    await FS.moveAsync({ from: temp, to: path });
+    await FS.deleteAsync(backup, { idempotent: true });
+  } catch (reason) {
+    await FS.deleteAsync(temp, { idempotent: true });
+    if (!(await existing(path))) await FS.moveAsync({ from: backup, to: path });
+    throw reason;
+  }
+}
 async function readJson(path: string, legacy: Map<string, unknown>): Promise<unknown> {
   const raw = await FS.readAsStringAsync(path);
   if (!raw.startsWith("v1:")) return JSON.parse(raw) as unknown;
@@ -105,7 +119,10 @@ async function persistFiles(ledger: InvoiceLedger): Promise<void> {
     await ensure(folder);
     const path = folder + invoiceName(invoice.ksefId);
     if (await existing(path)) {
-      mergeKsefInvoices({ taxpayerNip: nip, invoices: [await readJson(path, new Map()) as KsefInvoice] }, [invoice]);
+      const previous = await readJson(path, new Map()) as KsefInvoice;
+      const enriched = mergeKsefInvoices({ taxpayerNip: nip, invoices: [previous] }, [invoice]).invoices[0]!;
+      if (JSON.stringify(previous) !== JSON.stringify(enriched))
+        await replaceJson(path, enriched);
     } else await atomicJson(path, invoice);
   }
   for (const [month, completedAt] of Object.entries(ledger.synchronizedMonths ?? {})) {
