@@ -27,6 +27,20 @@ const settings = (month: string, revenue: string): TaxSettings => ({
 });
 beforeEach(() => files.clear());
 describe("first-time settings backfill", () => {
+  it("preserves both existing January and November configurations byte-for-byte", async () => {
+    const jan = JSON.stringify(settings("2026-01", "10000000"));
+    const nov = JSON.stringify(settings("2026-11", "20000000"));
+    files.set(root + "2026-01.json", jan);
+    files.set(root + "2026-11.json", nov);
+    const history = await loadTaxSettings("8133703437");
+    expect(history.map(item => item.effectiveFrom)).toEqual(["2026-01", "2026-11"]);
+    expect(settingsForMonth(history, "2026-10")?.priorYearRevenueMinor).toBe("10000000");
+    expect(settingsForMonth(history, "2026-11")?.priorYearRevenueMinor).toBe("20000000");
+    expect(settingsForMonth(history, "2026-12")?.priorYearRevenueMinor).toBe("20000000");
+    expect(files.get(root + "2026-01.json")).toBe(jan);
+    expect(files.get(root + "2026-11.json")).toBe(nov);
+    expect(files.size).toBe(2);
+  });
   it("migrates a November-only configuration to January for historical invoices", async () => {
     files.set(root + "2026-11.json", JSON.stringify(settings("2026-11", "10000000")));
     const history = await loadTaxSettings("8133703437");
