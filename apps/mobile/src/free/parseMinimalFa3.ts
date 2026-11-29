@@ -50,6 +50,12 @@ export function parseMinimalFa3(
     ?.getElementsByTagNameNS("*", "NIP")[0]
     ?.textContent?.trim();
   if (nip !== taxpayerNip) throw new Error("Invoice taxpayer mismatch");
+  const seller = elements("Podmiot1")[0];
+  const sellerNip = seller?.getElementsByTagNameNS("*", "NIP")[0]?.textContent?.trim();
+  const sellerName = seller?.getElementsByTagNameNS("*", "Nazwa")[0]?.textContent?.trim();
+  const serviceDescription = elements("P_7")
+    .map(node => node.textContent?.trim() ?? "")
+    .filter(Boolean).join("; ").slice(0, 1200) || undefined;
   const issueDate = first("P_1");
   const currency = first("KodWaluty");
   const invoiceType = first("RodzajFaktury");
@@ -110,6 +116,9 @@ export function parseMinimalFa3(
   const vatPln = sum(/^P_14_[1-5]W$/);
   return {
     vatPlnMinor: vatPln?.toString(),
+    ...(sellerNip && /^\d{10}$/.test(sellerNip) ? { sellerNip } : {}),
+    ...(sellerName ? { sellerName: sellerName.slice(0,200) } : {}),
+    ...(serviceDescription ? { serviceDescription } : {}),
     ksefId,
     taxpayerNip,
     direction,
