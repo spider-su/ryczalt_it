@@ -11,6 +11,7 @@ export interface KsefInvoice {
   direction: InvoiceDirection;
   kind: InvoiceKind;
   issueDate: string;
+  saleDate?: string;
   currency: string;
   grossMinor: string;
   netMinor: string;
@@ -45,7 +46,8 @@ function validCalendarDate(value: string): boolean {
 function validInvoice(invoice: KsefInvoice, nip: string): boolean {
   return invoice.source === "ksef" && invoice.taxpayerNip === nip &&
     /^\d{10}$/.test(nip) && Boolean(invoice.ksefId.trim()) &&
-    validCalendarDate(invoice.issueDate) && /^[A-Z]{3}$/.test(invoice.currency) &&
+    validCalendarDate(invoice.issueDate) &&
+    (invoice.saleDate === undefined || validCalendarDate(invoice.saleDate)) && /^[A-Z]{3}$/.test(invoice.currency) &&
     MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
     (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
     (invoice.sellerNip === undefined || /^\d{10}$/.test(invoice.sellerNip)) &&
@@ -78,7 +80,7 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
       // KSeF invoice monetary data is immutable; only append previously absent
       // seller/service metadata recovered from the same authoritative XML.
-      for (const key of ["sellerNip", "sellerName", "serviceDescription"] as const) {
+      for (const key of ["sellerNip", "sellerName", "serviceDescription", "saleDate"] as const) {
         if (previous[key] !== undefined && invoice[key] !== undefined && previous[key] !== invoice[key])
           throw new Error("Conflicting KSeF seller metadata");
       }
@@ -87,6 +89,7 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
         sellerNip: previous.sellerNip ?? invoice.sellerNip,
         sellerName: previous.sellerName ?? invoice.sellerName,
         serviceDescription: previous.serviceDescription ?? invoice.serviceDescription,
+        saleDate: previous.saleDate ?? invoice.saleDate,
       });
     } else merged.set(invoice.ksefId, invoice);
   }
