@@ -21,6 +21,24 @@ const reviews:Record<string,InvoiceReview>={
  "ID-2026-02":{ksefId:"ID-2026-02",direction:"issued",accountingMonth:"2026-02"},
 };
 describe("sequential offline PIT VAT ZUS integration",()=>{
+ it("uses only the final corrected amount in PIT and VAT, not original plus a separate invoice",()=>{
+  const correction:KsefInvoice={...invoice("2026-01"),ksefId:"CORR-01",kind:"correction",
+   correctionOf:"ID-2026-01",correctionAmountMode:"delta",issueDate:"2026-02-15",
+   netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
+  const revised=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},[cfg],
+    "2026-01",{"2026-01":facts["2026-01"]},reviews);
+  expect(revised.missing).toEqual([]);
+  expect(revised.pitPayablePln).toBe("960");
+  expect(revised.vatPayablePln).toBe("1840");
+ });
+ it("blocks tax computation when a correction cannot be matched to the original",()=>{
+  const correction:KsefInvoice={...invoice("2026-01"),ksefId:"ORPHAN",kind:"correction",
+   issueDate:"2026-02-15",netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
+  const revised=estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},[cfg],
+    "2026-01",{"2026-01":facts["2026-01"]},reviews);
+  expect(revised.pitPayablePln).toBeUndefined();
+  expect(revised.missing[0]).toContain("ORPHAN");
+ });
  it("uses legacy January settings without new ZUS flags and does not ask to configure again",()=>{
   const legacy:TaxSettings={...cfg};
   delete legacy.jdgActive;
