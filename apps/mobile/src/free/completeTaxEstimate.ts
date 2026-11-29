@@ -6,7 +6,8 @@ import type { TaxSettings } from "./taxSettings";
 import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
-import { deductiblePurchaseVat, type SupplierVatRules } from "./purchaseVatRules";
+import type { SupplierVatRules } from "./purchaseVatRules";
+import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -20,7 +21,6 @@ export type CompleteTaxEstimate = {
   zusPayableMinor?: string;
 };
 const YYYYMM = /^\d{4}-(0[1-9]|1[0-2])$/;
-const amount = (v: string): bigint => BigInt(v);
 export function monthsSince2026(target: string): string[] {
   if (!YYYYMM.test(target) || target < "2026-01" || target > "2099-12")
     throw Error("Invalid tax month");
@@ -83,12 +83,17 @@ export function estimateCompleteTaxes(
         (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
         month,
     );
-    if (invoices.some((i) => i.currency !== "PLN" || i.kind !== "standard")) {
-      missing.push(
-        "Faktury " + month + " wymagają kursu PLN lub rozliczenia korekt",
-      );
+    const unresolved = invoices.find(i =>
+      resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules) === null);
+    if (unresolved) {
+      missing.push("Uzupełnij kwoty PLN lub korektę faktury " + unresolved.ksefId +
+        " (" + month + ", " + unresolved.currency + ", " + unresolved.kind + ") w zakładce Faktury");
       break;
     }
+    const normalized = invoices.map(i => ({
+      direction: i.direction,
+      amounts: resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules)!,
+    }));
     // Standard KSeF invoices are classified automatically. Saved invoice
     // overrides (including zero deductible VAT) remain authoritative.
     if (invoices.some(i => i.direction === "received" &&
@@ -96,9 +101,11 @@ export function estimateCompleteTaxes(
       missing.push("Nieprawidłowy NIP dostawcy za " + month);
       break;
     }
-    const income = invoices.filter((i) => i.direction === "issued");
-    if (income.some((i) => amount(i.netMinor) < 0n)) {
-      missing.push("Ujemny przychód wymaga korekty okresu " + month);
+    const income = normalized.filter(i => i.direction === "issued");
+    const revenue = income.reduce((total, i) => total + i.amounts.net, 0n);
+    if (revenue < 0n) {
+      missing.push("Ujemna suma przychodów po korektach za " + month +
+        " wymaga rozliczenia nadwyżki w kolejnym okresie");
       break;
     }
     if (Number(month.slice(0, 4)) !== taxYear) {
@@ -106,7 +113,6 @@ export function estimateCompleteTaxes(
       ytdRevenue = 0n;
       ytdPaidSocial = 0n;
     }
-    const revenue = income.reduce((total, i) => total + amount(i.netMinor), 0n);
     ytdRevenue += revenue;
     const facts = factsByMonth[month];
     if (facts && facts.month !== month) {
@@ -150,15 +156,9 @@ export function estimateCompleteTaxes(
     if (!facts && historical) {
       assumptions.push("Składki ZUS w " + month + " oszacowane jako opłacone według standardowego wymiaru.");
     }
-    const outputVat = income.reduce(
-      (total, i) => total + amount(i.vatMinor),
-      0n,
-    );
-    const inputVat = invoices
-      .filter((i) => i.direction === "received")
-      .reduce((total, i) => total + deductiblePurchaseVat(
-        i, supplierVatRules, reviews[i.ksefId]?.deductibleVatMinor,
-      ), 0n);
+    const outputVat = income.reduce((total, i) => total + i.amounts.vat, 0n);
+    const inputVat = normalized.filter(i => i.direction === "received")
+      .reduce((total, i) => total + i.amounts.deductibleVat, 0n);
     // January uses the saved opening credit; subsequent months inherit calculated carry-forward.
     result = calculateNativeMonth({
       revenueByRate: [{ rateBasisPoints: 1200, revenueMinor: revenue }],
