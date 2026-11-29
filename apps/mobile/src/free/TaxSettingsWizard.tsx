@@ -72,7 +72,7 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
       setSaved(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Nie można zapisać ustawień"); }
   }
-  const [key, label] = fields[step]!;
+  const [key, label] = fields[0];
   return <View style={styles.container}>
     <Text style={styles.heading}>Ustawienia podatkowe</Text>
     <Text style={styles.hint}>JDG • ryczałt 12% • czynny VAT • rozliczenie miesięczne</Text>
