@@ -40,6 +40,16 @@ describe("corrected invoice effective projection",()=>{
   expect(result.unresolved).toHaveLength(1);
   expect(result.invoices[0]?.netMinor).toBe("100000");
  });
+ it("applies a verified metadata overlay for corrections imported by an older app version",()=>{
+  const legacy={...correct("C1","ORIGINAL","2026-02-10","-1000","-230")};
+  delete legacy.correctionOf;
+  delete legacy.correctionAmountMode;
+  const result=projectEffectiveInvoices([base,legacy],{"C1":"ORIGINAL"});
+  expect(result.unresolved).toEqual([]);
+  expect(result.invoices).toHaveLength(1);
+  expect(result.invoices[0]?.netMinor).toBe("99000");
+  expect(legacy.correctionOf).toBeUndefined();
+ });
  it("leaves all immutable source invoice records unchanged",()=>{
   const source=[base,correct("C1","ORIGINAL","2026-02-10","-1000","-230")];
   const snapshot=JSON.stringify(source);
