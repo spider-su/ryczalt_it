@@ -10,6 +10,9 @@ vi.mock("./taxSettings", () => ({ loadTaxSettings: vi.fn(), settingsForMonth: vi
 vi.mock("./monthlyTaxFacts", () => ({ loadMonthlyTaxFacts: vi.fn() }));
 vi.mock("./monthlyInvoiceReview", () => ({ loadMonthInvoiceReviews: vi.fn() }));
 vi.mock("./supplierVatStorage", () => ({ loadSupplierVatRules: vi.fn() }));
+vi.mock("expo-network", () => ({ useNetworkState: vi.fn() }));
+vi.mock("./ksefCredentials", () => ({ loadKsefCredentialMetadata: vi.fn() }));
+vi.mock("./synchronizeKsefMonth", () => ({ synchronizeKsefMonth: vi.fn() }));
 import { monthOffset } from "./LocalAccountingOverview";
 
 describe("invoice and tax month history boundary", () => {

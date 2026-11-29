@@ -125,14 +125,8 @@ export async function synchronizeKsefMonth(
             });
           if (xml === null) continue;
           try {
-            newInvoices.push(
-              parseMinimalFa3(
-                xml,
-                ref.ksefNumber,
-                nip,
-                direction as InvoiceDirection,
-              ),
-            );
+            const invoice = parseMinimalFa3(xml, ref.ksefNumber, nip, direction as InvoiceDirection);
+            newInvoices.push(ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice);
           } catch (reason) {
             failures.push(
               `Parsowanie XML: ${reason instanceof Error ? reason.message : "błąd"}`,

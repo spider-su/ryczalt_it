@@ -1,3 +1,4 @@
+import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
@@ -50,7 +51,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
     {invoice.direction === "received" ? <>
       {invoice.sellerName ? <Text>Sprzedawca: {invoice.sellerName}{invoice.sellerNip ? ` • NIP ${invoice.sellerNip}` : ""}</Text> : null}
       {invoice.serviceDescription ? <Text numberOfLines={2}>Pozycje: {invoice.serviceDescription}</Text> : null}
-      <Text style={{fontWeight:"600",color:"#047857"}}>
+      <Text style={{fontWeight:"600",color:c.success}}>
         VAT do odliczenia: {deductible === null ? "wymaga odrębnego rozliczenia" : pln(deductible)}
       </Text>
       {automatic !== null ? <Text>Automatycznie: {category === "vehicle" ? "50% paliwo/pojazd" : "100% pozostałe"} z VAT faktury ({pln(BigInt(invoice.vatMinor))}). {review?.deductibleVatMinor !== undefined ? "Obowiązuje zapisany wyjątek dla tej faktury." : ""}</Text> : null}
@@ -59,7 +60,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         {([["100%",100n],["50%",50n],["0%",0n]] as const).map(([label,percentage])=>
           <Pressable key={label} accessibilityRole="button" disabled={busy || !supported}
             onPress={() => void save((BigInt(invoice.vatMinor)*percentage+50n)/100n)}
-            style={{padding:9,backgroundColor:"#e2e8f0",borderRadius:8,flex:1}}>
+            style={{padding:9,backgroundColor:c.border,borderRadius:8,flex:1}}>
             <Text>{label}</Text>
           </Pressable>)}
       </View>
@@ -67,15 +68,15 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
     {review?.accountingMonth !== undefined || accountingMonth !== invoice.issueDate.slice(0, 7) ? <>
       <Text>Miesiąc księgowania (RRRR-MM)</Text>
       <TextInput accessibilityLabel="Miesiąc księgowania" value={accountingMonth}
-        onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:"#cbd5e1",padding:8,borderRadius:8}}/>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void save()} style={{padding:9,backgroundColor:"#dbeafe",borderRadius:8}}>
+        onChangeText={setAccountingMonth} style={{borderWidth:1,borderColor:c.border,padding:8,borderRadius:8}}/>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void save()} style={{padding:9,backgroundColor:c.accentSoft,borderRadius:8}}>
         <Text>Zapisz miesiąc księgowania</Text>
       </Pressable>
     </> : null}
     {needsCorrectionReview ? <Pressable accessibilityRole="button" disabled={busy || !supported}
-      onPress={() => void save()} style={{padding:10,backgroundColor:"#dbeafe",borderRadius:8}}>
+      onPress={() => void save()} style={{padding:10,backgroundColor:c.accentSoft,borderRadius:8}}>
       <Text style={{fontWeight:"700"}}>Zatwierdź najnowszą korektę KSeF ({latestId})</Text>
     </Pressable> : null}
-    {error ? <Text accessibilityRole="alert" style={{color:"#b91c1c"}}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text> : null}
   </View>;
 }

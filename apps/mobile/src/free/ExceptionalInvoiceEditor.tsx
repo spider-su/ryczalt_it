@@ -1,3 +1,4 @@
+import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { KsefInvoice } from "./invoiceLedger";
@@ -79,7 +80,7 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
     finally { setSaving(false); }
   }
   return <View style={{gap:7,paddingTop:6}}>
-    <Text style={{fontWeight:"700",color:ready?"#047857":"#b45309"}}>
+    <Text style={{fontWeight:"700",color:ready?c.success:"#b45309"}}>
       {ready ? "Zweryfikowane kwoty PLN" : invoice.kind === "standard" ?
         "Waluta obca — potrzebny potwierdzony przelicznik PLN" :
         "Korekta — potrzebne kwoty ZMIANY (różnicy) w PLN"}
@@ -90,22 +91,22 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
       "Wprowadź różnicę netto i VAT względem faktury korygowanej, a nie nowe wartości całej faktury. Dopuszczalne są kwoty ujemne."}</Text>
     <Text>Miesiąc rozliczenia (RRRR-MM)</Text>
     <TextInput accessibilityLabel="Miesiąc rozliczenia korekty" value={accountingMonth} onChangeText={setAccountingMonth}
-      style={{borderWidth:1,borderColor:"#cbd5e1",padding:9,borderRadius:8}}/>
+      style={{borderWidth:1,borderColor:c.border,padding:9,borderRadius:8}}/>
     {invoice.kind === "standard" && invoice.currency !== "PLN" ? <>
       <Pressable accessibilityRole="button" disabled={saving} onPress={() => void fetchRate()}
-        style={{backgroundColor:"#dbeafe",padding:10,borderRadius:8}}><Text>Pobierz kurs NBP i przelicz netto PLN</Text></Pressable>
+        style={{backgroundColor:c.accentSoft,padding:10,borderRadius:8}}><Text>Pobierz kurs NBP i przelicz netto PLN</Text></Pressable>
       {nbpRate ? <Text>NBP tabela A z {nbpRate.effectiveDate}: {(Number(nbpRate.rateScaled)/10000).toFixed(4)} PLN/{nbpRate.currency}. Zweryfikuj datę podatkową.</Text> : null}
     </> : null}
     <Text>Netto PLN {invoice.kind === "standard" ? "(po przeliczeniu)" : "(zmiana)"}</Text>
     <TextInput accessibilityLabel="Netto w PLN" keyboardType="numbers-and-punctuation" value={net}
-      onChangeText={setNet} style={{borderWidth:1,borderColor:"#cbd5e1",padding:9,borderRadius:8}}/>
+      onChangeText={setNet} style={{borderWidth:1,borderColor:c.border,padding:9,borderRadius:8}}/>
     <Text>VAT PLN {invoice.kind === "standard" ? "(po przeliczeniu)" : "(zmiana)"}</Text>
     <TextInput accessibilityLabel="VAT w PLN" keyboardType="numbers-and-punctuation" value={vat}
-      onChangeText={setVat} style={{borderWidth:1,borderColor:"#cbd5e1",padding:9,borderRadius:8}}/>
+      onChangeText={setVat} style={{borderWidth:1,borderColor:c.border,padding:9,borderRadius:8}}/>
     <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()}
-      style={{backgroundColor:"#dbeafe",padding:10,borderRadius:8}}>
-      <Text style={{fontWeight:"700",color:"#1565c0"}}>{saving?"Zapisywanie…":"Zapisz zweryfikowane kwoty PLN"}</Text>
+      style={{backgroundColor:c.accentSoft,padding:10,borderRadius:8}}>
+      <Text style={{fontWeight:"700",color:c.accent}}>{saving?"Zapisywanie…":"Zapisz zweryfikowane kwoty PLN"}</Text>
     </Pressable>
-    {error ? <Text accessibilityRole="alert" style={{color:"#b91c1c"}}>{error}</Text> : null}
+    {error ? <Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text> : null}
   </View>;
 }
