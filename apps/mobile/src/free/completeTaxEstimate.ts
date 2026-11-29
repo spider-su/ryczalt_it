@@ -8,10 +8,11 @@ import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
-import { healthBand } from "./tax/zus";
+import { calculateZus, healthBand } from "./tax/zus";
 
 export type CompleteTaxEstimate = {
   missing: string[];
+  assumptions?: string[];
   pitPayablePln?: string;
   vatPayablePln?: string;
   vatCarryForwardPln?: string;
@@ -43,6 +44,9 @@ export function estimateCompleteTaxes(
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
+  const assumptions: string[] = [];
+  const today = new Date();
+  const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
   const opening = settingsForMonth(settingsHistory, "2026-01");
   let vatCreditPln = opening
     ? roundWholePln(BigInt(opening.openingVatMinor))
@@ -128,21 +132,36 @@ export function estimateCompleteTaxes(
       zusRegime: "JDG" as const,
       ytdRyczaltRevenueMinor: ytdRevenue,
     };
-    if (
-      !facts &&
-      (invoices.length > 0 || (month !== target && settings.jdgActive))
-    ) {
+    // Historical months before the current calendar month are assumed settled.
+    // Infer standard contributions only if explicit payment data is absent;
+    // never treat estimated amounts as verified payments.
+    const historical = month < currentMonth;
+    if (!facts && !historical && (invoices.length > 0 || settings.jdgActive)) {
       missing.push(
         "Uzupełnij zapłacone składki w " + month + " (wpisz 0, jeżeli brak)",
       );
       break;
     }
-    const socialPaid = facts ? amount(facts.paidZusSocialMinor) : 0n;
+    const preliminaryBand = healthBand(
+      ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n,
+    );
+    const expectedZus = calculateZus({
+      ...zusBase,
+      explicitHealthBand: preliminaryBand,
+    });
+    const socialPaid = facts
+      ? amount(facts.paidZusSocialMinor)
+      : expectedZus.deductibleSocialMinor;
     ytdPaidSocial += socialPaid;
     const band = healthBand(
       ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n,
     );
-    const healthPaid = facts ? amount(facts.paidZusHealthMinor) : 0n;
+    const healthPaid = facts
+      ? amount(facts.paidZusHealthMinor)
+      : calculateZus({ ...zusBase, explicitHealthBand: band }).healthMinor;
+    if (!facts && historical) {
+      assumptions.push("Składki ZUS w " + month + " oszacowane jako opłacone według standardowego wymiaru.");
+    }
     const outputVat = income.reduce(
       (total, i) => total + amount(i.vatMinor),
       0n,
@@ -189,6 +208,7 @@ export function estimateCompleteTaxes(
   }
   return {
     missing: [],
+    assumptions,
     pitPayablePln: result.pitPayablePln.toString(),
     vatPayablePln: result.vatPayablePln.toString(),
     vatCarryForwardPln: result.vat.carryForward.toString(),

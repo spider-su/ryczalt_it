@@ -51,8 +51,26 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   expect(result.vatPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("Zatwierdź");
  });
- it("requires explicit paid facts for selected month",()=>{
-  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-01":facts["2026-01"]},reviews);
-  expect(result.missing[0]).toContain("zapłacone składki");
+ it("assumes prior months were paid without requiring a month-by-month form",()=>{
+  const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{},reviews);
+  expect(result.missing).toEqual([]);
+  expect(result.assumptions).toHaveLength(2);
+  expect(result.assumptions?.[0]).toContain("2026-01");
+  expect(result.pitPayablePln).toBeDefined();
+  expect(result.vatPayablePln).toBe("2300");
+ });
+ it("prefers actual historical ZUS payments to inferred contributions",()=>{
+  const estimated=estimateCompleteTaxes(ledger,[cfg],"2026-02",{},reviews);
+  const actual=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,reviews);
+  expect(actual.assumptions).toEqual([]);
+  expect(estimated.pitPayablePln).not.toBe(actual.pitPayablePln);
+ });
+ it("still requires explicit paid facts for a current month",()=>{
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-02-10T12:00:00Z"));
+    const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-01":facts["2026-01"]},reviews);
+    expect(result.missing[0]).toContain("zapłacone składki");
+  } finally { vi.useRealTimers(); }
  });
 });
