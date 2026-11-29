@@ -12,12 +12,14 @@ function context(path:string):string {return path.slice(FS.documentDirectory!.le
 
 export type InvoiceReview = {
  ksefId:string; direction:"issued"|"received"; accountingMonth:string;
- deductibleVatMinor?:string; // required for received invoices, including explicit zero
+ deductibleVatMinor?:string; // explicit override; absence uses the supplier VAT rule
+ bookedNetPlnMinor?:string; // verified PLN net or signed correction delta
+ bookedVatPlnMinor?:string; // verified PLN VAT or signed correction delta
 };
 export type MonthInvoiceReviews = Record<string,InvoiceReview>;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
 const NIP=/^\d{10}$/;
-const MONEY=/^\d+$/;
+const MONEY=/^-?\d+$/;
 function file(nip:string,month:string):string {
  if(!NIP.test(nip)||!MONTH.test(month)||month<"2026-01")throw Error("Invalid invoice accounting period");
  if(Platform.OS==="web"||!FS.documentDirectory)throw Error("Native storage required");
@@ -27,8 +29,13 @@ function validate(review:InvoiceReview):void {
  if(!/^[A-Za-z0-9-]{1,160}$/.test(review.ksefId)||!MONTH.test(review.accountingMonth)||
     review.accountingMonth<"2026-01"||!["issued","received"].includes(review.direction))
    throw Error("Invalid invoice accounting review");
- if(review.direction==="received"&&!MONEY.test(review.deductibleVatMinor??""))
-   throw Error("Deductible purchase VAT must be explicitly confirmed, including zero");
+ if(review.deductibleVatMinor!==undefined&&!MONEY.test(review.deductibleVatMinor))
+   throw Error("Invalid deductible VAT override");
+ if((review.bookedNetPlnMinor===undefined)!==(review.bookedVatPlnMinor===undefined))
+   throw Error("Both PLN net and VAT are required");
+ if(review.bookedNetPlnMinor!==undefined&&(!MONEY.test(review.bookedNetPlnMinor)||
+     !MONEY.test(review.bookedVatPlnMinor??"")))
+   throw Error("Invalid verified PLN amounts");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)
    throw Error("Sales invoice must not have deductible VAT");
 }
