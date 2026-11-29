@@ -57,6 +57,8 @@ export function parseMinimalFa3(
     .map(node => node.textContent?.trim() ?? "")
     .filter(Boolean).join("; ").slice(0, 1200) || undefined;
   const issueDate = first("P_1");
+  const parsedSaleDate = first("P_6");
+  const saleDate = parsedSaleDate && /^\d{4}-\d{2}-\d{2}$/.test(parsedSaleDate) ? parsedSaleDate : undefined;
   const currency = first("KodWaluty");
   const invoiceType = first("RodzajFaktury");
   if (
@@ -124,6 +126,7 @@ export function parseMinimalFa3(
     direction,
     kind,
     issueDate,
+    ...(saleDate ? { saleDate } : {}),
     currency,
     grossMinor: gross.toString(),
     netMinor: net.toString(),
