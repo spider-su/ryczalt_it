@@ -101,6 +101,7 @@ export function LocalAccountingOverview({ nip, mode }: { nip: string; mode: "inv
       <Text style={styles.muted}>Podsumowanie KSeF: {summary.issuedCount} sprzedaży, {summary.receivedCount} zakupów.</Text>
       {estimate.vatCarryForwardPln !== undefined ? <Text style={styles.muted}>VAT do przeniesienia: {estimate.vatCarryForwardPln} PLN</Text> : null}
       <Text style={styles.muted}>Szacunki PIT, VAT i ZUS na podstawie danych KSeF i ustawień. Weryfikuj daty podatkowe, odliczenia oraz faktycznie zapłacone składki.</Text>
+      {estimate.assumptions?.length ? <Text style={styles.muted}>Założenie: składki za zakończone miesiące bez zapisanych wpłat potraktowano jako opłacone według standardowego ZUS. Są to szacunki, nie potwierdzone wpłaty.</Text> : null}
       {estimate.missing.map((reason) => <Text key={reason} style={styles.muted}>• {reason}</Text>)}
       <Text style={styles.muted}>Podsumowanie faktur jest informacyjne, nie stanowi deklaracji podatkowej.</Text>
     </>) : !loadError ? <Text style={styles.muted}>Wczytywanie faktur…</Text> : null}
