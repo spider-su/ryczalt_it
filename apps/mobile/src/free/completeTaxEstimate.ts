@@ -39,13 +39,14 @@ export function estimateCompleteTaxes(
   target: string,
   factsByMonth: Readonly<Record<string, MonthlyTaxFacts | null>>,
   reviews: Readonly<Record<string, InvoiceReview>> = {},
+  correctionLinks: Readonly<Record<string, string>> = {},
 ): CompleteTaxEstimate {
   if (!target.startsWith("2026-"))
     return {
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
-  const correctionProjection = projectEffectiveInvoices(ledger.invoices);
+  const correctionProjection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
   if (correctionProjection.unresolved.length) {
     return { missing: correctionProjection.unresolved.map(issue =>
       `Korekta KSeF ${issue.ksefId}: ${issue.reason}`) };
