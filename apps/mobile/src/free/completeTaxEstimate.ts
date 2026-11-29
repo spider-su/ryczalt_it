@@ -6,6 +6,7 @@ import type { TaxSettings } from "./taxSettings";
 import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -38,12 +39,18 @@ export function estimateCompleteTaxes(
   target: string,
   factsByMonth: Readonly<Record<string, MonthlyTaxFacts | null>>,
   reviews: Readonly<Record<string, InvoiceReview>> = {},
+  correctionLinks: Readonly<Record<string, string>> = {},
 ): CompleteTaxEstimate {
   if (!target.startsWith("2026-"))
     return {
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
+  const correctionProjection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
+  if (correctionProjection.unresolved.length) {
+    return { missing: correctionProjection.unresolved.map(issue =>
+      `Korekta KSeF ${issue.ksefId}: ${issue.reason}`) };
+  }
   const assumptions: string[] = [];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
@@ -76,7 +83,7 @@ export function estimateCompleteTaxes(
       missing.push("Brak pełnej synchronizacji KSeF za " + month);
       break;
     }
-    const invoices = ledger.invoices.filter(
+    const invoices = correctionProjection.invoices.filter(
       (i) =>
         (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
         month,
@@ -90,10 +97,11 @@ export function estimateCompleteTaxes(
     if (
       invoices.some(
         (i) =>
-          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction,
+          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction ||
+          (i.correctionCount > 0 && reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId),
       )
     ) {
-      missing.push("Zatwierdź księgowanie faktur KSeF za " + month);
+      missing.push("Zatwierdź księgowanie najnowszych wersji faktur KSeF za " + month);
       break;
     }
     if (
@@ -196,7 +204,7 @@ export function estimateCompleteTaxes(
   if (missing.length || !result) {
     const verifiedEmpty =
       Boolean(ledger.synchronizedMonths?.[target]) &&
-      !ledger.invoices.some(
+      !correctionProjection.invoices.some(
         (invoice) =>
           (reviews[invoice.ksefId]?.accountingMonth ??
             invoice.issueDate.slice(0, 7)) === target,

@@ -5,6 +5,23 @@ describe("FA3 invoice parser", () => {
   it("parses backend multi-rate fixture with integer precision", () => {
     expect(parseMinimalFa3(body, "id", "1111111111", "issued")).toMatchObject({netMinor: "15000", vatMinor: "2700", grossMinor: "17700"});
   });
+  it("extracts the corrected KSeF document ID and signed changes from FA(3)", () => {
+    const correction = body.replace("<RodzajFaktury>VAT</RodzajFaktury>",
+      "<RodzajFaktury>KOR</RodzajFaktury><DaneFaKorygowanej><NrKSeFFaKorygowanej>ORIGINAL-KSEF</NrKSeFFaKorygowanej></DaneFaKorygowanej>")
+      .replace("<P_13_1>100.00</P_13_1>", "<P_13_1>-100.00</P_13_1>")
+      .replace("<P_14_1>23.00</P_14_1>", "<P_14_1>-23.00</P_14_1>");
+    expect(parseMinimalFa3(correction, "CORRECTION-KSEF", "1111111111", "issued")).toMatchObject({
+      correctionOf: "ORIGINAL-KSEF", correctionAmountMode: "delta",
+      netMinor: "-5000", vatMinor: "-1900",
+    });
+  });
+  it("leaves an ambiguous correction unlinked instead of guessing its parent", () => {
+    const correction = body.replace("<RodzajFaktury>VAT</RodzajFaktury>",
+      "<RodzajFaktury>KOR</RodzajFaktury><DaneFaKorygowanej><NrFaKorygowanej>FV/1</NrFaKorygowanej></DaneFaKorygowanej>");
+    expect(parseMinimalFa3(correction, "CORR", "1111111111", "issued")).toMatchObject({
+      correctionAmountMode: "delta", correctionOf: undefined,
+    });
+  });
   it("keeps invoice-currency VAT separate from the PLN equivalent", () => {
     const foreign = body.replace("PLN", "EUR").replace("</P_14_1>", "</P_14_1><P_14_1W>100</P_14_1W>");
     expect(parseMinimalFa3(foreign, "id", "1111111111", "issued")).toMatchObject({

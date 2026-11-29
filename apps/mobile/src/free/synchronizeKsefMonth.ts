@@ -4,6 +4,7 @@ import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { getKsefTokenForAuthentication } from "./ksefCredentials";
 import { KsefInvoiceReader } from "./ksefInvoiceReader";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
+import { loadCorrectionLinks, saveCorrectionLink } from "./correctionLinks";
 import {
   readInvoiceLedger,
   persistInvoiceLedger,
@@ -51,6 +52,7 @@ export async function synchronizeKsefMonth(
     const from = month + "-01T00:00:00+00:00";
     const to = nextMonth + "T00:00:00+00:00";
     let ledger = await whileActive(() => readInvoiceLedger(nip));
+    const correctionLinks = await whileActive(() => loadCorrectionLinks(nip));
     const failures: string[] = [];
     for (const [subject, direction] of [
       ["Subject1", "issued"],
@@ -70,13 +72,30 @@ export async function synchronizeKsefMonth(
           });
         const newInvoices: InvoiceLedger["invoices"] = [];
         for (const ref of result.invoices) {
-          if (
-            ledger.invoices.some(
-              (item) =>
-                item.ksefId === ref.ksefNumber && item.direction === direction,
-            )
-          )
+          const existing = ledger.invoices.find(
+            (item) => item.ksefId === ref.ksefNumber && item.direction === direction,
+          );
+          if (existing) {
+            // Previous app versions stored monetary values but not the KSeF
+            // corrected-document identity. Re-read the immutable XML to
+            // enrich an encrypted metadata sidecar; never rewrite source files.
+            if (existing.kind === "correction" && !existing.correctionOf &&
+                !correctionLinks[existing.ksefId]) {
+              const xml = await reader.downloadXml(auth.accessToken, ref.ksefNumber);
+              const updated = parseMinimalFa3(xml, ref.ksefNumber, nip, direction);
+              if (updated.kind !== existing.kind || updated.issueDate !== existing.issueDate ||
+                  updated.currency !== existing.currency || updated.netMinor !== existing.netMinor ||
+                  updated.vatMinor !== existing.vatMinor || updated.grossMinor !== existing.grossMinor ||
+                  updated.vatPlnMinor !== existing.vatPlnMinor) {
+                throw new Error("KSeF correction metadata does not match stored immutable invoice");
+              }
+              if (updated.correctionOf && updated.correctionAmountMode === "delta") {
+                await whileActive(() => saveCorrectionLink(nip, existing.ksefId, updated.correctionOf!));
+                correctionLinks[existing.ksefId] = updated.correctionOf;
+              }
+            }
             continue;
+          }
           if (ledger.synchronizedMonths?.[month]) {
             await whileActive(() => invalidateInvoiceMonth(nip, month));
             const synchronizedMonths = { ...ledger.synchronizedMonths };

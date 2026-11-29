@@ -17,6 +17,8 @@ export interface KsefInvoice {
   vatMinor: string;
   vatPlnMinor?: string;
   correctionOf?: string;
+  /** FA(3) correction monetary fields represent signed changes to the referenced version. */
+  correctionAmountMode?: "delta";
   classification: AccountingClassification;
   source: "ksef";
 }
@@ -45,6 +47,7 @@ function validInvoice(invoice: KsefInvoice, nip: string): boolean {
     validCalendarDate(invoice.issueDate) && /^[A-Z]{3}$/.test(invoice.currency) &&
     MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
     (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
+    (invoice.correctionAmountMode === undefined || (invoice.kind === "correction" && invoice.correctionAmountMode === "delta")) &&
     ["issued", "received"].includes(invoice.direction) &&
     ["standard", "correction", "advance", "final", "other"].includes(invoice.kind) &&
     ["unclassified", "taxable", "exempt", "outside_scope"].includes(invoice.classification);
@@ -68,7 +71,8 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
       const same = previous.taxpayerNip === invoice.taxpayerNip && previous.direction === invoice.direction &&
         previous.kind === invoice.kind && previous.issueDate === invoice.issueDate && previous.currency === invoice.currency &&
         previous.grossMinor === invoice.grossMinor && previous.netMinor === invoice.netMinor && previous.vatMinor === invoice.vatMinor &&
-        previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf && previous.source === invoice.source;
+        previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf &&
+        previous.correctionAmountMode === invoice.correctionAmountMode && previous.source === invoice.source;
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
     } else merged.set(invoice.ksefId, invoice);
   }

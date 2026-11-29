@@ -7,13 +7,13 @@ const base: KsefInvoice = {
   netMinor: "10000", vatMinor: "2300", grossMinor: "12300", classification: "taxable",
 };
 describe("KSeF monthly invoice facts", () => {
-  it("sums corrections as signed values with integer arithmetic", () => {
+  it("shows only one consolidated invoice with signed correction amounts", () => {
     const result = summarizeKsefMonth({ taxpayerNip: base.taxpayerNip, invoices: [
-      base, { ...base, ksefId: "2", kind: "correction", netMinor: "-2000", vatMinor: "-460", grossMinor: "-2460" },
+      base, { ...base, ksefId: "2", kind: "correction", correctionOf: "1", correctionAmountMode: "delta", netMinor: "-2000", vatMinor: "-460", grossMinor: "-2460" },
     ] }, "2026-11");
     expect(result.issuedNetPlnMinor).toBe("8000");
     expect(result.issuedVatPlnMinor).toBe("1840");
-    expect(result.issuedCount).toBe(2);
+    expect(result.issuedCount).toBe(1);
   });
   it("does not invent PLN totals for foreign currency", () => {
     const result = summarizeKsefMonth({ taxpayerNip: base.taxpayerNip, invoices: [

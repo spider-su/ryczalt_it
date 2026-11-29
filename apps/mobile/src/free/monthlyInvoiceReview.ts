@@ -13,6 +13,7 @@ function context(path:string):string {return path.slice(FS.documentDirectory!.le
 export type InvoiceReview = {
  ksefId:string; direction:"issued"|"received"; accountingMonth:string;
  deductibleVatMinor?:string; // required for received invoices, including explicit zero
+ approvedThroughKsefId?:string; // the precise latest correction reviewed by the user
 };
 export type MonthInvoiceReviews = Record<string,InvoiceReview>;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
@@ -29,6 +30,8 @@ function validate(review:InvoiceReview):void {
    throw Error("Invalid invoice accounting review");
  if(review.direction==="received"&&!MONEY.test(review.deductibleVatMinor??""))
    throw Error("Deductible purchase VAT must be explicitly confirmed, including zero");
+ if(review.approvedThroughKsefId!==undefined && !/^[A-Za-z0-9-]{1,160}$/.test(review.approvedThroughKsefId))
+   throw Error("Invalid approved KSeF document");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)
    throw Error("Sales invoice must not have deductible VAT");
 }
