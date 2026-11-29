@@ -89,7 +89,7 @@ export async function synchronizeKsefMonth(
                   updated.vatPlnMinor !== existing.vatPlnMinor) {
                 throw new Error("KSeF correction metadata does not match stored immutable invoice");
               }
-              if (updated.correctionOf) {
+              if (updated.correctionOf && updated.correctionAmountMode === "delta") {
                 await whileActive(() => saveCorrectionLink(nip, existing.ksefId, updated.correctionOf!));
                 correctionLinks[existing.ksefId] = updated.correctionOf;
               }
