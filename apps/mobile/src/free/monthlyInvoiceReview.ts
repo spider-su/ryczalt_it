@@ -15,6 +15,8 @@ export type InvoiceReview = {
  deductibleVatMinor?:string; // explicit override; absence uses the supplier VAT rule
  bookedNetPlnMinor?:string; // verified PLN net or signed correction delta
  bookedVatPlnMinor?:string; // verified PLN VAT or signed correction delta
+ nbpRateScaled?:string; // exact four-decimal NBP rate, 10000 = 1.0000
+ nbpEffectiveDate?:string; // NBP table date
 };
 export type MonthInvoiceReviews = Record<string,InvoiceReview>;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
@@ -36,6 +38,11 @@ function validate(review:InvoiceReview):void {
  if(review.bookedNetPlnMinor!==undefined&&(!MONEY.test(review.bookedNetPlnMinor)||
      !MONEY.test(review.bookedVatPlnMinor??"")))
    throw Error("Invalid verified PLN amounts");
+ if((review.nbpRateScaled === undefined) !== (review.nbpEffectiveDate === undefined))
+   throw Error("Incomplete NBP provenance");
+ if(review.nbpRateScaled !== undefined && (!/^\d+$/.test(review.nbpRateScaled) || BigInt(review.nbpRateScaled) <= 0n ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(review.nbpEffectiveDate??"")))
+   throw Error("Invalid NBP provenance");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)
    throw Error("Sales invoice must not have deductible VAT");
 }
