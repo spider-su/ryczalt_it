@@ -6,6 +6,7 @@ import type { TaxSettings } from "./taxSettings";
 import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import { deductiblePurchaseVat, type SupplierVatRules } from "./purchaseVatRules";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -38,6 +39,7 @@ export function estimateCompleteTaxes(
   target: string,
   factsByMonth: Readonly<Record<string, MonthlyTaxFacts | null>>,
   reviews: Readonly<Record<string, InvoiceReview>> = {},
+  supplierVatRules: SupplierVatRules = {},
 ): CompleteTaxEstimate {
   if (!target.startsWith("2026-"))
     return {
@@ -87,25 +89,11 @@ export function estimateCompleteTaxes(
       );
       break;
     }
-    if (
-      invoices.some(
-        (i) =>
-          !reviews[i.ksefId] || reviews[i.ksefId]?.direction !== i.direction,
-      )
-    ) {
-      missing.push("Zatwierdź księgowanie faktur KSeF za " + month);
-      break;
-    }
-    if (
-      invoices.some(
-        (i) =>
-          i.direction === "received" &&
-          (!/^\d+$/.test(reviews[i.ksefId]?.deductibleVatMinor ?? "") ||
-            BigInt(reviews[i.ksefId]?.deductibleVatMinor ?? "0") >
-              BigInt(i.vatMinor)),
-      )
-    ) {
-      missing.push("Zweryfikuj VAT do odliczenia z zakupów za " + month);
+    // Standard KSeF invoices are classified automatically. Saved invoice
+    // overrides (including zero deductible VAT) remain authoritative.
+    if (invoices.some(i => i.direction === "received" &&
+        i.sellerNip !== undefined && !/^\d{10}$/.test(i.sellerNip))) {
+      missing.push("Nieprawidłowy NIP dostawcy za " + month);
       break;
     }
     const income = invoices.filter((i) => i.direction === "issued");
@@ -168,10 +156,9 @@ export function estimateCompleteTaxes(
     );
     const inputVat = invoices
       .filter((i) => i.direction === "received")
-      .reduce(
-        (total, i) => total + BigInt(reviews[i.ksefId]!.deductibleVatMinor!),
-        0n,
-      );
+      .reduce((total, i) => total + deductiblePurchaseVat(
+        i, supplierVatRules, reviews[i.ksefId]?.deductibleVatMinor,
+      ), 0n);
     // January uses the saved opening credit; subsequent months inherit calculated carry-forward.
     result = calculateNativeMonth({
       revenueByRate: [{ rateBasisPoints: 1200, revenueMinor: revenue }],
