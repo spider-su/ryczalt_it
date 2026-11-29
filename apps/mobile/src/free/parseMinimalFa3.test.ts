@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
 const body = `<Faktura xmlns="http://crd.gov.pl/wzor/example/fa3"><Podmiot1><NIP>1111111111</NIP></Podmiot1><Podmiot2><NIP>2222222222</NIP></Podmiot2><Fa><KodWaluty>PLN</KodWaluty><RodzajFaktury>VAT</RodzajFaktury><P_1>2026-08-29</P_1><P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_13_2>50.00</P_13_2><P_14_2>4.00</P_14_2><P_15>177.00</P_15></Fa></Faktura>`;
 describe("FA3 invoice parser", () => {
+  it("stores only the main buyer's name and domestic NIP on issued invoices", () => {
+    const xml = body.replace("<Podmiot2><NIP>2222222222</NIP></Podmiot2>",
+      "<Podmiot2><DaneIdentyfikacyjne><NIP>2222222222</NIP><Nazwa>Klient Demo</Nazwa></DaneIdentyfikacyjne></Podmiot2><Podmiot3><DaneIdentyfikacyjne><NIP>3333333333</NIP><Nazwa>Odbiorca Demo</Nazwa></DaneIdentyfikacyjne></Podmiot3>");
+    expect(parseMinimalFa3(xml, "id", "1111111111", "issued")).toMatchObject({
+      buyerNip: "2222222222", buyerName: "Klient Demo", buyerIdentityChecked: true,
+    });
+    expect(parseMinimalFa3(xml, "id", "2222222222", "received")).not.toHaveProperty("buyerNip");
+    const anonymous = xml.replace("<NIP>2222222222</NIP><Nazwa>Klient Demo</Nazwa>", "<BrakID>1</BrakID>");
+    expect(parseMinimalFa3(anonymous, "id", "1111111111", "issued")).toMatchObject({
+      buyerIdentityChecked: true,
+    });
+    expect(parseMinimalFa3(anonymous, "id", "1111111111", "issued")).not.toHaveProperty("buyerNip");
+  });
   it("retains sale date separately from issue date for NBP conversion", () => {
     const dated=body.replace("<P_1>2026-08-29</P_1>","<P_1>2026-08-29</P_1><P_6>2026-08-28</P_6>");
     expect(parseMinimalFa3(dated,"id","1111111111","issued")).toMatchObject({

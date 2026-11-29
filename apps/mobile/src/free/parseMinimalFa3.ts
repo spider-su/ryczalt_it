@@ -80,6 +80,16 @@ export function parseMinimalFa3(
   const kind = invoiceType ? kinds[invoiceType] : undefined;
   if (!kind) throw new Error("Unsupported invoice type");
   const ns = doc.documentElement.namespaceURI;
+  const buyer = direction === "issued" && kind !== "correction"
+    ? Array.from(doc.documentElement.childNodes).find(
+        (node): node is NonNullable<typeof doc.documentElement> =>
+          node.nodeType === 1 && "localName" in node && node.localName === "Podmiot2" &&
+          "namespaceURI" in node && node.namespaceURI === ns,
+      )
+    : undefined;
+  const buyerIdentity = buyer?.getElementsByTagNameNS(ns, "DaneIdentyfikacyjne")[0];
+  const buyerNip = (buyerIdentity ?? buyer)?.getElementsByTagNameNS(ns, "NIP")[0]?.textContent?.trim();
+  const buyerName = (buyerIdentity ?? buyer)?.getElementsByTagNameNS(ns, "Nazwa")[0]?.textContent?.trim();
   const details = Array.from(doc.documentElement.childNodes).find(
     (node) =>
       node.nodeType === 1 &&
@@ -131,6 +141,9 @@ export function parseMinimalFa3(
     vatPlnMinor: vatPln?.toString(),
     ...(sellerNip && /^\d{10}$/.test(sellerNip) ? { sellerNip } : {}),
     ...(sellerName ? { sellerName: sellerName.slice(0,200) } : {}),
+    ...(direction === "issued" && kind !== "correction" ? { buyerIdentityChecked: true as const } : {}),
+    ...(buyerNip && /^\d{10}$/.test(buyerNip) ? { buyerNip } : {}),
+    ...(buyerName ? { buyerName: buyerName.slice(0, 200) } : {}),
     ...(serviceDescription ? { serviceDescription } : {}),
     ...(saleDate ? { saleDate } : {}),
     ksefId,

@@ -9,9 +9,19 @@ import {
   saveManualMonthPaid,
 } from "./monthlyPaymentStatus";
 
-type Props = { nip: string; month: string; currentMonth: string };
+type Props = {
+  nip: string;
+  month: string;
+  currentMonth: string;
+  summaryOnly?: boolean;
+};
 
-export function MonthPaymentStatus({ nip, month, currentMonth }: Props) {
+export function MonthPaymentStatus({
+  nip,
+  month,
+  currentMonth,
+  summaryOnly,
+}: Props) {
   const [manual, setManual] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +67,12 @@ export function MonthPaymentStatus({ nip, month, currentMonth }: Props) {
   }
 
   return (
-    <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>
-        Płatność za miesiąc
-      </Text>
+    <View style={summaryOnly ? undefined : styles.card}>
+      {summaryOnly ? null : (
+        <Text accessibilityRole="header" style={styles.title}>
+          Płatność za miesiąc
+        </Text>
+      )}
       <Text
         accessibilityLiveRegion="polite"
         style={manual || inferred ? styles.paid : styles.status}
@@ -75,7 +87,7 @@ export function MonthPaymentStatus({ nip, month, currentMonth }: Props) {
               ? "Opłacony · założenie dla starszego miesiąca"
               : "Brak oznaczenia płatności"}
       </Text>
-      {manual !== null && (manual || !inferred) ? (
+      {!summaryOnly && manual !== null && (manual || !inferred) ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: busy, busy }}

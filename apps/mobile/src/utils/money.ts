@@ -13,3 +13,10 @@ export function formatMoneyWithCurrencyCode(money: Money): string {
   const amount = formatMoneyWithoutCurrency(money);
   return money.currency ? `${amount} ${money.currency}` : amount;
 }
+
+/** Format exact local invoice amounts without converting arbitrary minor units to floats. */
+export function formatMinorUnits(minor: string, currency: string): string {
+  const value = BigInt(minor);
+  const absolute = value < 0n ? -value : value;
+  return `${value < 0n ? "−" : ""}${(absolute / 100n).toLocaleString("pl-PL")},${(absolute % 100n).toString().padStart(2, "0")} ${currency}`;
+}

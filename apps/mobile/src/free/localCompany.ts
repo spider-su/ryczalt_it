@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import type { VatCompany } from "./nip";
 
 const KEY = "ryczalt.free.company.v1";
+export type LocalCompany = VatCompany & { onboardingPending?: true };
 
 function directory(): string {
   if (Platform.OS === "web" || !FS.documentDirectory)
@@ -11,17 +12,18 @@ function directory(): string {
   return FS.documentDirectory + "RyczaltIT/";
 }
 
-function parseCompany(raw: string): VatCompany {
-  const company = JSON.parse(raw) as Partial<VatCompany> | null;
+function parseCompany(raw: string): LocalCompany {
+  const company = JSON.parse(raw) as Partial<LocalCompany> | null;
   if (
     !company ||
     typeof company.nip !== "string" ||
     !/^\d{10}$/.test(company.nip) ||
     typeof company.name !== "string" ||
-    typeof company.retrievedAt !== "string"
+    typeof company.retrievedAt !== "string" ||
+    (company.onboardingPending !== undefined && company.onboardingPending !== true)
   )
     throw new Error("Zapisany profil firmy jest nieprawidłowy.");
-  return company as VatCompany;
+  return company as LocalCompany;
 }
 
 async function writeProfile(root: string, raw: string): Promise<void> {
@@ -37,7 +39,7 @@ async function writeProfile(root: string, raw: string): Promise<void> {
   }
 }
 
-export async function loadCompany(): Promise<VatCompany | null> {
+export async function loadCompany(): Promise<LocalCompany | null> {
   const root = directory();
   const path = root + "company.json";
   const legacy = await SecureStore.getItemAsync(KEY);
@@ -62,7 +64,7 @@ export async function loadCompany(): Promise<VatCompany | null> {
   return company;
 }
 
-export async function saveCompany(company: VatCompany): Promise<void> {
+export async function saveCompany(company: LocalCompany): Promise<void> {
   // Finish any existing migration before replacing the active profile.
   await loadCompany();
   await writeProfile(directory(), JSON.stringify(company));

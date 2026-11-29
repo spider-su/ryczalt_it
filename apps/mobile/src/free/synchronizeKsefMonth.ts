@@ -12,6 +12,7 @@ import {
 } from "./jsonInvoiceLedger";
 import {
   mergeKsefInvoices,
+  needsBuyerIdentity,
   type InvoiceLedger,
   type InvoiceDirection,
 } from "./invoiceLedger";
@@ -79,6 +80,24 @@ export async function synchronizeKsefMonth(
             const needsCorrectionLink = existing.kind === "correction" && !existing.correctionOf &&
               !correctionLinks[existing.ksefId];
             const needsSupplier = existing.direction === "received" && !existing.sellerNip;
+            if (needsBuyerIdentity(existing)) {
+              // Older versions saved the financial values without buyer metadata.
+              // An unavailable source document must not invalidate those values or block new imports.
+              const recovered = await reader.downloadXml(auth.accessToken, ref.ksefNumber)
+                .then(xml => parseMinimalFa3(xml, ref.ksefNumber, nip, direction))
+                .catch(() => null);
+              if (recovered?.buyerIdentityChecked &&
+                  recovered.kind === existing.kind && recovered.issueDate === existing.issueDate &&
+                  recovered.currency === existing.currency && recovered.netMinor === existing.netMinor &&
+                  recovered.vatMinor === existing.vatMinor && recovered.grossMinor === existing.grossMinor &&
+                  recovered.vatPlnMinor === existing.vatPlnMinor) {
+                const enriched = { ...existing, buyerIdentityChecked: recovered.buyerIdentityChecked,
+                  buyerNip: recovered.buyerNip, buyerName: recovered.buyerName };
+                const updated = mergeKsefInvoices(ledger, [enriched]);
+                await whileActive(() => persistInvoiceLedger({ taxpayerNip: nip, invoices: [enriched] }));
+                ledger = updated;
+              }
+            }
             if (needsCorrectionLink || needsSupplier) {
               // Re-read authoritative KSeF XML, but never silently overwrite
               // original financial values or correction identities.
