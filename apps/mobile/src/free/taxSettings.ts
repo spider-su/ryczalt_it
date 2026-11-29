@@ -35,9 +35,35 @@ export function validateTaxSettings(settings: TaxSettings): void {
     if (!AMOUNT.test(settings[key])) throw new Error("Nieprawidłowa kwota: " + key);
   }
 }
+/** Compatibility with settings saved before the mobile ZUS wizard existed.
+ * Omitted insurance flags inherit the latest explicit prior choice; for a legacy
+ * January 2026 baseline the supported JDG-primary defaults apply. This is a
+ * non-destructive read-time migration: existing JSON versions are never rewritten.
+ * Existing explicit false values must not be replaced with defaults. */
+export function resolveLegacyTaxSettings(history: readonly TaxSettings[]): TaxSettings[] {
+  const versions = [...history].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  let jdgActive = true;
+  let qualifyingUop = false;
+  let voluntarySickness = false;
+  return versions.map((settings) => {
+    validateTaxSettings(settings);
+    jdgActive = settings.jdgActive ?? jdgActive;
+    qualifyingUop = settings.qualifyingUop ?? qualifyingUop;
+    voluntarySickness = settings.voluntarySickness ?? voluntarySickness;
+    if (voluntarySickness && (!jdgActive || qualifyingUop)) {
+      // A newer UoP/inactive-JDG setting cannot inherit voluntary sickness.
+      if (settings.voluntarySickness === true) {
+        throw new Error("Nieprawidłowe ustawienia chorobowego od " + settings.effectiveFrom);
+      }
+      voluntarySickness = false;
+    }
+    return { ...settings, jdgActive, qualifyingUop, voluntarySickness };
+  });
+}
+
 export function settingsForMonth(history: readonly TaxSettings[], month: string): TaxSettings | null {
   if (!MONTH.test(month)) throw new Error("Invalid month");
-  return [...history].filter(s => s.effectiveFrom <= month)
+  return resolveLegacyTaxSettings(history).filter(s => s.effectiveFrom <= month)
     .sort((a,b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null;
 }
 export function applyTaxSettings(history: readonly TaxSettings[], settings: TaxSettings): TaxSettings[] {

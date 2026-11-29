@@ -18,8 +18,8 @@ const toMinor = (value: string): string => {
 };
 export function TaxSettingsWizard({ nip }: { nip: string }) {
   const [history, setHistory] = useState<TaxSettings[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [month, setMonth] = useState(thisMonth);
-  const [step, setStep] = useState(0);
   const [jdgActive, setJdgActive] = useState(true);
   const [qualifyingUop, setQualifyingUop] = useState(false);
   const [voluntarySickness, setVoluntarySickness] = useState(false);
@@ -30,11 +30,20 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     let active = true;
-    void loadTaxSettings(nip).then(v => { if (active) { setHistory(v); if (!v.length) setMonth("2026-01"); } })
+    void loadTaxSettings(nip).then(v => { if (active) { setHistory(v); setLoaded(true); if (!v.length) setMonth("2026-01"); } })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "Nie można odczytać ustawień"); });
     return () => { active = false; };
   }, [nip]);
-  const effective = settingsForMonth(history, month);
+  const effective = loaded && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? settingsForMonth(history, month) : null;
+  useEffect(() => {
+    if (!loaded || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    const existing = settingsForMonth(history, month);
+    if (!existing) return;
+    setValues({ priorYearRevenueMinor: toDisplay(existing.priorYearRevenueMinor) });
+    setJdgActive(existing.jdgActive ?? true);
+    setQualifyingUop(existing.qualifyingUop ?? false);
+    setVoluntarySickness(existing.voluntarySickness ?? false);
+  }, [loaded, history, month]);
   function copyPrevious() {
     if (!effective) return;
     setValues({
@@ -51,17 +60,19 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2026-01") throw Error("Miesiąc musi być od 2026-01");
       if (history.some(s => s.effectiveFrom === month) && month < thisMonth())
         throw Error("Zamkniętych wcześniejszych wersji nie zmieniamy. Wybierz bieżący lub przyszły miesiąc.");
-      const settings: TaxSettings = { effectiveFrom: month, ryczaltRate: "12", vatPayer: true, settlement: "monthly",
+      const original = history.find(s => s.effectiveFrom === month);
+      const settings: TaxSettings = { ...original, effectiveFrom: month, ryczaltRate: "12", vatPayer: true, settlement: "monthly",
         priorYearRevenueMinor: toMinor(values.priorYearRevenueMinor),
-        openingVatMinor: "0", paidZusSocialMinor: "0", paidZusHealthMinor: "0",
+        openingVatMinor: original?.openingVatMinor ?? "0",
+        paidZusSocialMinor: original?.paidZusSocialMinor ?? "0",
+        paidZusHealthMinor: original?.paidZusHealthMinor ?? "0",
         jdgActive, qualifyingUop, voluntarySickness };
       await saveTaxSettings(nip, settings);
       setHistory(await loadTaxSettings(nip));
       setSaved(true);
-      setStep(0);
     } catch (e) { setError(e instanceof Error ? e.message : "Nie można zapisać ustawień"); }
   }
-  const [key, label] = fields[step]!;
+  const [key, label] = fields[0];
   return <View style={styles.container}>
     <Text style={styles.heading}>Ustawienia podatkowe</Text>
     <Text style={styles.hint}>JDG • ryczałt 12% • czynny VAT • rozliczenie miesięczne</Text>
@@ -69,7 +80,7 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
     <TextInput accessibilityLabel="Obowiązuje od" style={styles.input} value={month} onChangeText={v => {setMonth(v);setSaved(false);}} placeholder="2026-11" />
     {effective ? <Text style={styles.hint}>Dla wybranego miesiąca obowiązuje wersja od {effective.effectiveFrom}. Nowa wersja nie zmienia wcześniejszych miesięcy.</Text> : <Text style={styles.hint}>Brak wcześniejszych ustawień. Uzupełnij dane początkowe.</Text>}
     <Pressable accessibilityRole="button" onPress={copyPrevious} disabled={!effective} style={styles.link}><Text style={styles.action}>Skopiuj stałe dane (bez składek i VAT)</Text></Pressable>
-    <Text style={styles.heading}>Krok {step+1} z {fields.length}</Text>
+    <Text style={styles.heading}>{history.some(s => s.effectiveFrom === month) ? "Zapisana konfiguracja" : "Nowa konfiguracja"}</Text>
     <Text style={styles.label}>{label}</Text>
     <TextInput accessibilityLabel={label} style={styles.input} keyboardType="decimal-pad" value={values[key]}
       onChangeText={v => {setValues(old => ({...old,[key]:v}));setSaved(false);}} placeholder="0,00" />
@@ -78,9 +89,7 @@ export function TaxSettingsWizard({ nip }: { nip: string }) {
     <Pressable accessibilityRole="button" onPress={() => {setQualifyingUop(v=>!v); setVoluntarySickness(false);}} style={styles.link}><Text style={styles.action}>UoP z ubezpieczeniem głównym: {qualifyingUop ? "Tak" : "Nie"}</Text></Pressable>
     <Pressable accessibilityRole="button" onPress={() => setVoluntarySickness(v=>!v)} disabled={!jdgActive || qualifyingUop} style={styles.link}><Text style={styles.action}>Dobrowolne chorobowe: {voluntarySickness ? "Tak" : "Nie"}</Text></Pressable>
     <View style={styles.row}>
-      {step > 0 ? <Pressable accessibilityRole="button" onPress={() => setStep(s => s-1)} style={styles.link}><Text style={styles.action}>Wstecz</Text></Pressable> : null}
-      {step < fields.length-1 ? <Pressable accessibilityRole="button" onPress={() => setStep(s => s+1)} style={styles.link}><Text style={styles.action}>Dalej</Text></Pressable>
-      : <Pressable accessibilityRole="button" onPress={() => void submit()} style={styles.link}><Text style={styles.action}>Zapisz od {month}</Text></Pressable>}
+      <Pressable accessibilityRole="button" onPress={() => void submit()} style={styles.link}><Text style={styles.action}>Zapisz od {month}</Text></Pressable>
     </View>
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {saved ? <Text accessibilityRole="alert">Zapisano nową wersję ustawień.</Text> : null}

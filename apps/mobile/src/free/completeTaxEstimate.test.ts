@@ -21,6 +21,16 @@ const reviews:Record<string,InvoiceReview>={
  "ID-2026-02":{ksefId:"ID-2026-02",direction:"issued",accountingMonth:"2026-02"},
 };
 describe("sequential offline PIT VAT ZUS integration",()=>{
+ it("uses legacy January settings without new ZUS flags and does not ask to configure again",()=>{
+  const legacy:TaxSettings={...cfg};
+  delete legacy.jdgActive;
+  delete legacy.qualifyingUop;
+  delete legacy.voluntarySickness;
+  const result=estimateCompleteTaxes(ledger,[legacy],"2026-02",{"2026-02":feb},reviews);
+  expect(result.missing).toEqual([]);
+  expect(result.pitPayablePln).toBe("1200");
+  expect(result.zusPayableMinor).toBe("228664");
+ });
  it("starts at Jan 2026 and uses explicit paid history",()=>{
   const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,reviews);
   expect(result.missing).toEqual([]);
