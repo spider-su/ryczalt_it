@@ -59,25 +59,30 @@ export function projectEffectiveInvoices(source: readonly KsefInvoice[]): Correc
     let vatPln = root.vatPlnMinor;
     const visited = new Set<string>([root.ksefId]);
     let invalid = false;
-    while ((children.get(last.ksefId)?.length ?? 0) > 0) {
-      const next = children.get(last.ksefId)!;
-      if (next.length !== 1) {
-        next.forEach(d => errors.set(d.ksefId, "Niejednoznaczny łańcuch korekt KSeF"));
-        invalid = true;
-        break;
+    const pending = [root];
+    const corrections: KsefInvoice[] = [];
+    // Several corrections can refer directly to the same original; each
+    // adjustment counts once. Corrections can also refer to earlier corrections.
+    while (pending.length) {
+      const parent = pending.shift()!;
+      for (const correction of children.get(parent.ksefId) ?? []) {
+        if (visited.has(correction.ksefId) || correction.issueDate < parent.issueDate) {
+          errors.set(correction.ksefId, "Cykliczna lub chronologicznie nieprawidłowa korekta");
+          invalid = true;
+          continue;
+        }
+        visited.add(correction.ksefId);
+        corrections.push(correction);
+        pending.push(correction);
       }
-      const correction = next[0]!;
-      if (visited.has(correction.ksefId) || correction.issueDate < last.issueDate) {
-        errors.set(correction.ksefId, "Cykliczna lub chronologicznie nieprawidłowa korekta");
-        invalid = true;
-        break;
-      }
+    }
+    corrections.sort((a,b)=>a.issueDate.localeCompare(b.issueDate)||a.ksefId.localeCompare(b.ksefId));
+    for (const correction of corrections) {
       if ((vatPln === undefined) !== (correction.vatPlnMinor === undefined)) {
         errors.set(correction.ksefId, "Niezgodne dane VAT w PLN w łańcuchu korekt");
         invalid = true;
-        break;
+        continue;
       }
-      visited.add(correction.ksefId);
       ids.push(correction.ksefId);
       applied.add(correction.ksefId);
       net = add(net, correction.netMinor);
@@ -88,7 +93,6 @@ export function projectEffectiveInvoices(source: readonly KsefInvoice[]): Correc
       last = correction;
     }
     if (invalid) {
-      // Keep the original visible, but do not expose a potentially wrong amount.
       errors.set(root.ksefId, "Faktura wymaga weryfikacji łańcucha korekt");
       continue;
     }
