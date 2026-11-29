@@ -5,6 +5,15 @@ describe("FA3 invoice parser", () => {
   it("parses backend multi-rate fixture with integer precision", () => {
     expect(parseMinimalFa3(body, "id", "1111111111", "issued")).toMatchObject({netMinor: "15000", vatMinor: "2700", grossMinor: "17700"});
   });
+  it("extracts the supplier and vehicle service from FA3", () => {
+    const fuel = body
+      .replace("<Podmiot1><NIP>1111111111</NIP></Podmiot1>",
+        "<Podmiot1><DaneIdentyfikacyjne><NIP>1111111111</NIP><Nazwa>Stacja Paliw</Nazwa></DaneIdentyfikacyjne></Podmiot1>")
+      .replace("<P_15>177.00</P_15>", "<P_15>177.00</P_15><FaWiersz><P_7>Benzyna 95</P_7></FaWiersz>");
+    expect(parseMinimalFa3(fuel, "id", "2222222222", "received")).toMatchObject({
+      sellerNip: "1111111111", sellerName: "Stacja Paliw", serviceDescription: "Benzyna 95",
+    });
+  });
   it("keeps invoice-currency VAT separate from the PLN equivalent", () => {
     const foreign = body.replace("PLN", "EUR").replace("</P_14_1>", "</P_14_1><P_14_1W>100</P_14_1W>");
     expect(parseMinimalFa3(foreign, "id", "1111111111", "issued")).toMatchObject({
