@@ -108,7 +108,15 @@ export function parseMinimalFa3(
   if (gross === null || net === null || vat === null)
     throw new Error("Invoice totals are incomplete");
   const vatPln = sum(/^P_14_[1-5]W$/);
+  const corrected = elements("DaneFaKorygowanej");
+  const references = corrected.map((element) =>
+    Array.from(element.getElementsByTagNameNS("*", "NrKSeFFaKorygowanej"))[0]?.textContent?.trim(),
+  ).filter((value): value is string => Boolean(value));
+  // The KSeF ID is the only safe automatic link. Invoice number alone may not be unique.
+  const correctionOf = kind === "correction" && corrected.length === 1 && references.length === 1
+    ? references[0] : undefined;
   return {
+    ...(kind === "correction" ? { correctionOf, correctionAmountMode: "delta" as const } : {}),
     vatPlnMinor: vatPln?.toString(),
     ksefId,
     taxpayerNip,
