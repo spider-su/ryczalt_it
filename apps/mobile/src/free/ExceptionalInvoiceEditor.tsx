@@ -41,7 +41,7 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
   async function fetchRate() {
     setSaving(true); setError(null);
     try {
-      const quote = await fetchNbpRate(invoice.currency, invoice.issueDate);
+      const quote = await fetchNbpRate(invoice.currency, invoice.saleDate ?? invoice.issueDate);
       setNbpRate(quote);
       setNet(toDisplay(netPlnFromNbp(invoice.netMinor, quote.rateScaled)));
       setVat(toDisplay(invoice.vatPlnMinor ?? "0"));
@@ -64,8 +64,11 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
       await saveInvoiceReview(nip, invoice.issueDate.slice(0, 7), {
         ksefId: invoice.ksefId, direction: invoice.direction, accountingMonth,
         bookedNetPlnMinor, bookedVatPlnMinor,
-        ...(nbpRate ? { nbpRateScaled: nbpRate.rateScaled, nbpEffectiveDate: nbpRate.effectiveDate } :
-          review?.nbpRateScaled && review.nbpEffectiveDate ?
+        ...(nbpRate && bookedNetPlnMinor === netPlnFromNbp(invoice.netMinor, nbpRate.rateScaled) ?
+          { nbpRateScaled: nbpRate.rateScaled, nbpEffectiveDate: nbpRate.effectiveDate } :
+          review?.nbpRateScaled && review.nbpEffectiveDate &&
+          bookedNetPlnMinor === review.bookedNetPlnMinor &&
+          bookedVatPlnMinor === review.bookedVatPlnMinor ?
           { nbpRateScaled: review.nbpRateScaled, nbpEffectiveDate: review.nbpEffectiveDate } : {}),
         ...(invoice.direction === "received" && keepOverride ? { deductibleVatMinor: override } : {}),
       });
@@ -79,6 +82,7 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
         "Waluta obca — potrzebny potwierdzony przelicznik PLN" :
         "Korekta — potrzebne kwoty ZMIANY (różnicy) w PLN"}
     </Text>
+    {invoice.saleDate ? <Text>Data sprzedaży: {invoice.saleDate}. Data wystawienia: {invoice.issueDate}.</Text> : null}
     <Text>{invoice.kind === "standard" ?
       "Wprowadź kwotę netto w PLN według właściwego kursu podatkowego. VAT w PLN z KSeF jest podpowiedzią; zweryfikuj go." :
       "Wprowadź różnicę netto i VAT względem faktury korygowanej, a nie nowe wartości całej faktury. Dopuszczalne są kwoty ujemne."}</Text>
