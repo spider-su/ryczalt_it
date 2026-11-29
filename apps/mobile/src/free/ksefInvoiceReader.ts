@@ -34,7 +34,7 @@ export class KsefInvoiceReader {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
       } catch (reason) {
-        if (attempt === 2) throw new Error(`KSeF network failure (${path.startsWith("/v2/invoices/ksef/") ? "invoice download" : "metadata query"}): ${reason instanceof Error ? reason.message : String(reason)}`);
+        if (attempt === 2) throw new Error(`KSeF network failure (${path.startsWith("/v2/invoices/ksef/") ? "invoice download" : "metadata query"}): ${reason instanceof Error ? reason.message : String(reason)}`, { cause: reason });
         await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
         continue;
       }
