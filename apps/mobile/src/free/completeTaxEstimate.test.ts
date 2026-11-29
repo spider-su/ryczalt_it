@@ -21,7 +21,10 @@ const reviews:Record<string,InvoiceReview>={
 };
 describe("sequential offline PIT VAT ZUS integration",()=>{
  it("uses legacy January settings without new ZUS flags and does not ask to configure again",()=>{
-  const {jdgActive: _jdg, qualifyingUop: _uop, voluntarySickness: _sickness, ...legacy}=cfg;
+  const legacy:TaxSettings={...cfg};
+  delete legacy.jdgActive;
+  delete legacy.qualifyingUop;
+  delete legacy.voluntarySickness;
   const result=estimateCompleteTaxes(ledger,[legacy],"2026-02",{"2026-02":feb},reviews);
   expect(result.missing).toEqual([]);
   expect(result.pitPayablePln).toBe("1200");
