@@ -73,7 +73,8 @@ export async function synchronizeKsefMonth(
           if (
             ledger.invoices.some(
               (item) =>
-                item.ksefId === ref.ksefNumber && item.direction === direction,
+                item.ksefId === ref.ksefNumber && item.direction === direction &&
+                Boolean(item.sellerNip),
             )
           )
             continue;
