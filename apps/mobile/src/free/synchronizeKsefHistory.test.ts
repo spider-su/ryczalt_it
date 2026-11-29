@@ -13,6 +13,9 @@ describe("global KSeF synchronization coverage", () => {
     await expect(synchronizeKsefHistory("8133703437")).rejects.toThrow("Temporary KSeF failure");
     expect(vi.mocked(synchronizeKsefMonth).mock.calls.length).toBeGreaterThan(1);
   });
+  it("refreshes a completed old month with missing supplier metadata", () => {
+    expect(monthsToSynchronize({"2026-01":"x","2026-02":"x","2026-03":"x","2026-04":"x"}, "2026-04", ["2026-01"])).toEqual(["2026-01","2026-03","2026-04"]);
+  });
   it("initially covers every month since January 2026", () => {
     expect(monthsToSynchronize({}, "2026-04")).toEqual(["2026-01","2026-02","2026-03","2026-04"]);
   });
