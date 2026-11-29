@@ -6,6 +6,7 @@ import type { TaxSettings } from "./taxSettings";
 import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -44,6 +45,11 @@ export function estimateCompleteTaxes(
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
+  const correctionProjection = projectEffectiveInvoices(ledger.invoices);
+  if (correctionProjection.unresolved.length) {
+    return { missing: correctionProjection.unresolved.map(issue =>
+      `Korekta KSeF ${issue.ksefId}: ${issue.reason}`) };
+  }
   const assumptions: string[] = [];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
@@ -76,7 +82,7 @@ export function estimateCompleteTaxes(
       missing.push("Brak pełnej synchronizacji KSeF za " + month);
       break;
     }
-    const invoices = ledger.invoices.filter(
+    const invoices = correctionProjection.invoices.filter(
       (i) =>
         (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
         month,
@@ -196,7 +202,7 @@ export function estimateCompleteTaxes(
   if (missing.length || !result) {
     const verifiedEmpty =
       Boolean(ledger.synchronizedMonths?.[target]) &&
-      !ledger.invoices.some(
+      !correctionProjection.invoices.some(
         (invoice) =>
           (reviews[invoice.ksefId]?.accountingMonth ??
             invoice.issueDate.slice(0, 7)) === target,
