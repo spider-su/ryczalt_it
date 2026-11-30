@@ -26,6 +26,7 @@ export function MonthlyTaxFactsEditor({
   const [vat, setVat] = useState("");
   const [social, setSocial] = useState("");
   const [health, setHealth] = useState("");
+  const [revenue, setRevenue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -33,6 +34,7 @@ export function MonthlyTaxFactsEditor({
     setVat(month === "2026-01" ? "0,00" : "");
     setSocial("");
     setHealth("");
+    setRevenue("");
     setSaved(false);
     setError(null);
     void loadMonthlyTaxFacts(nip, month)
@@ -41,6 +43,7 @@ export function MonthlyTaxFactsEditor({
           setVat(display(f.openingVatMinor));
           setSocial(display(f.paidZusSocialMinor));
           setHealth(display(f.paidZusHealthMinor));
+          setRevenue(f.confirmedRevenueMinor === undefined ? "" : display(f.confirmedRevenueMinor));
         }
       })
       .catch((e) => {
@@ -59,6 +62,7 @@ export function MonthlyTaxFactsEditor({
         openingVatMinor: minor(vat),
         paidZusSocialMinor: minor(social),
         paidZusHealthMinor: minor(health),
+        ...(revenue.trim() ? { confirmedRevenueMinor: minor(revenue) } : {}),
       });
       setSaved(true);
       onSaved();
@@ -76,6 +80,23 @@ export function MonthlyTaxFactsEditor({
         okresy.
       </Text>
       <Text>Okres: {month}</Text>
+      <Text>Potwierdzony całkowity przychód ryczałtu 12% (PLN, opcjonalnie)</Text>
+      <Text>
+        Tylko jeśli KSeF nie obejmuje wszystkich przychodów, np. przed obowiązkowym KSeF.
+        Wpisz pełną kwotę netto z ewidencji przychodów, łącznie z KSeF, przed odliczeniami.
+        Nie wpisuj dodatkowej kwoty. Nie tworzy to faktury ani nie zmienia VAT.
+        Po korekcie sprawdź tę wartość ponownie. Puste pole oznacza wyliczenie wyłącznie z KSeF.
+      </Text>
+      <TextInput
+        accessibilityLabel="Potwierdzony całkowity przychód"
+        value={revenue}
+        onChangeText={setRevenue}
+        keyboardType="decimal-pad"
+        style={{
+          borderWidth: 1, borderColor: c.border, backgroundColor: c.surface,
+          borderRadius: 12, padding: 10, minHeight: 48,
+        }}
+      />
       <Text>Saldo VAT do przeniesienia (PLN)</Text>
       {month === "2026-01" ? (
         <Text>Stan początkowy 2026: 0 PLN (bez salda z 2025).</Text>
