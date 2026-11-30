@@ -9,7 +9,7 @@ import {
 } from "./taxSettings";
 
 const fields = [
-  ["priorYearRevenueMinor", "Przychód za poprzedni rok (PLN)"],
+  ["priorYearRevenueMinor", "Przychód za poprzedni rok dla ZUS (PLN, opcjonalnie)"],
 ] as const;
 type AmountField = (typeof fields)[number][0];
 const thisMonth = () => {
@@ -74,7 +74,7 @@ export function TaxSettingsWizard({
     const existing = settingsForMonth(history, month);
     if (!existing) return;
     setValues({
-      priorYearRevenueMinor: toDisplay(existing.priorYearRevenueMinor),
+      priorYearRevenueMinor: existing.priorYearRevenueMinor === "0" ? "" : toDisplay(existing.priorYearRevenueMinor),
     });
     setJdgActive(existing.jdgActive ?? true);
     setQualifyingUop(existing.qualifyingUop ?? false);
@@ -83,7 +83,7 @@ export function TaxSettingsWizard({
   function copyPrevious() {
     if (!effective) return;
     setValues({
-      priorYearRevenueMinor: toDisplay(effective.priorYearRevenueMinor),
+      priorYearRevenueMinor: effective.priorYearRevenueMinor === "0" ? "" : toDisplay(effective.priorYearRevenueMinor),
     });
     setJdgActive(effective.jdgActive ?? true);
     setQualifyingUop(effective.qualifyingUop ?? false);
@@ -108,7 +108,7 @@ export function TaxSettingsWizard({
         ryczaltRate: "12",
         vatPayer: true,
         settlement: "monthly",
-        priorYearRevenueMinor: toMinor(values.priorYearRevenueMinor),
+        priorYearRevenueMinor: values.priorYearRevenueMinor.trim() ? toMinor(values.priorYearRevenueMinor) : "0",
         openingVatMinor: original?.openingVatMinor ?? "0",
         paidZusSocialMinor: original?.paidZusSocialMinor ?? "0",
         paidZusHealthMinor: original?.paidZusHealthMinor ?? "0",
@@ -194,6 +194,7 @@ export function TaxSettingsWizard({
         placeholder="0,00"
       />
       <Text style={styles.hint}>
+        Szacunek składki zdrowotnej według przychodu poprzedniego roku po odliczeniu właściwych składek społecznych. Puste pole lub 0 oznacza domyślny najwyższy próg (powyżej 300 tys. zł). Metoda uproszczona wymaga spełnienia warunków ZUS i rozliczenia rocznego.
         Te ustawienia obowiązują od wskazanego miesiąca. Zapłacone składki i VAT
         wprowadza się oddzielnie w danych miesiąca.
       </Text>
