@@ -1,10 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: vi.fn() }));
 vi.mock("./synchronizeKsefMonth", () => ({ synchronizeKsefMonth: vi.fn() }));
+vi.mock("./correctionLinks", () => ({ loadCorrectionLinks: async () => ({}) }));
 import { monthsToSynchronize, synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
+import type { KsefInvoice } from "./invoiceLedger";
 describe("global KSeF synchronization coverage", () => {
+  it("revisits covered historical months with legacy correction metadata or missing ancestors", async () => {
+    const nip = "1111111111";
+    const legacy: KsefInvoice = {
+      ksefId: "LEGACY", taxpayerNip: nip, source: "ksef", kind: "correction", direction: "issued",
+      issueDate: "2026-04-12", currency: "PLN", netMinor: "-100", vatMinor: "-23", grossMinor: "-123",
+      classification: "unclassified",
+    };
+    const invoices: KsefInvoice[] = [legacy, { ...legacy, ksefId: "ORPHAN", issueDate: "2026-07-10",
+      correctionMetadataChecked: true, correctionAmountMode: "delta", correctionOf: "MISSING" }];
+    const coverage = Object.fromEntries(Array.from({ length: 11 }, (_, i) =>
+      [`2026-${String(i + 1).padStart(2, "0")}`, "covered"]));
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+      vi.mocked(readInvoiceLedger).mockResolvedValue({ taxpayerNip: nip, invoices, synchronizedMonths: coverage });
+      vi.mocked(synchronizeKsefMonth).mockReset().mockResolvedValue({ taxpayerNip: nip, invoices });
+      await synchronizeKsefHistory(nip);
+      expect(vi.mocked(synchronizeKsefMonth).mock.calls.map(([, month]) => month)).toEqual(
+        ["2026-04", "2026-07", "2026-10", "2026-11"]);
+    } finally { vi.useRealTimers(); }
+  });
   it("refreshes a completed old month with missing supplier metadata", () => {
     expect(monthsToSynchronize({"2026-01":"x","2026-02":"x","2026-03":"x","2026-04":"x"}, "2026-04", ["2026-01"])).toEqual(["2026-01","2026-03","2026-04"]);
   });

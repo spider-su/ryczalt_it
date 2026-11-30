@@ -2,7 +2,22 @@ import * as FS from "expo-file-system/legacy";
 import { Platform } from "react-native";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const MARKER = '{"paid":true}';
+export type MonthLiability = { pit: string; vat: string; zus: string };
+type PaymentMark = { paid: true; liability?: MonthLiability };
+
+function isLiability(value: unknown): value is MonthLiability {
+  return Boolean(value && typeof value === "object" && ["pit", "vat", "zus"].every(key => {
+    const field = (value as Record<string, unknown>)[key];
+    return typeof field === "string" && /^\d+$/.test(field);
+  }));
+}
+
+export function paymentDifferences(previous?: MonthLiability, current?: MonthLiability) {
+  if (!previous || !current) return [];
+  return (["pit", "vat", "zus"] as const)
+    .map(key => ({ key, minor: (BigInt(current[key]) - BigInt(previous[key])).toString() }))
+    .filter(item => item.minor !== "0");
+}
 
 function monthIndex(month: string): number {
   if (!MONTH.test(month)) throw new Error("Invalid payment month");
@@ -22,27 +37,33 @@ function markerPath(nip: string, month: string): string {
   return `${FS.documentDirectory}RyczaltIT/${nip}/${month.slice(0, 4)}/${month.slice(5)}/payment-status.json`;
 }
 
-export async function loadManualMonthPaid(
+export async function loadMonthPaymentMark(
   nip: string,
   month: string,
-): Promise<boolean> {
+): Promise<PaymentMark | null> {
   const path = markerPath(nip, month);
-  if (!(await FS.getInfoAsync(path)).exists) return false;
+  if (!(await FS.getInfoAsync(path)).exists) return null;
   const value: unknown = JSON.parse(await FS.readAsStringAsync(path));
   if (
     !value ||
     typeof value !== "object" ||
     !("paid" in value) ||
-    value.paid !== true
+    value.paid !== true ||
+    ("liability" in value && !isLiability(value.liability))
   )
     throw new Error("Invalid payment status");
-  return true;
+  return value as PaymentMark;
+}
+
+export async function loadManualMonthPaid(nip: string, month: string): Promise<boolean> {
+  return (await loadMonthPaymentMark(nip, month)) !== null;
 }
 
 export async function saveManualMonthPaid(
   nip: string,
   month: string,
   paid: boolean,
+  liability?: MonthLiability,
 ): Promise<void> {
   const path = markerPath(nip, month);
   if (!paid) {
@@ -53,6 +74,7 @@ export async function saveManualMonthPaid(
     intermediates: true,
   });
   const temp = path + ".tmp";
-  await FS.writeAsStringAsync(temp, MARKER);
+  if (liability && !isLiability(liability)) throw new Error("Invalid payment liability");
+  await FS.writeAsStringAsync(temp, JSON.stringify({ paid: true, liability }));
   await FS.moveAsync({ from: temp, to: path });
 }

@@ -4,7 +4,7 @@ import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { getKsefTokenForAuthentication } from "./ksefCredentials";
 import { KsefInvoiceReader } from "./ksefInvoiceReader";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
-import { loadCorrectionLinks, saveCorrectionLink } from "./correctionLinks";
+import { loadCorrectionLinks } from "./correctionLinks";
 import {
   readInvoiceLedger,
   persistInvoiceLedger,
@@ -53,6 +53,12 @@ export async function synchronizeKsefMonth(
     const from = month + "-01T00:00:00+00:00";
     const to = nextMonth + "T00:00:00+00:00";
     let ledger = await whileActive(() => readInvoiceLedger(nip));
+    if (ledger.synchronizedMonths?.[month]) {
+      await whileActive(() => invalidateInvoiceMonth(nip, month));
+      const synchronizedMonths = { ...ledger.synchronizedMonths };
+      delete synchronizedMonths[month];
+      ledger = { ...ledger, synchronizedMonths };
+    }
     const correctionLinks = await whileActive(() => loadCorrectionLinks(nip));
     const failures: string[] = [];
     for (const [subject, direction] of [
@@ -77,8 +83,8 @@ export async function synchronizeKsefMonth(
             (item) => item.ksefId === ref.ksefNumber && item.direction === direction,
           );
           if (existing) {
-            const needsCorrectionLink = existing.kind === "correction" && !existing.correctionOf &&
-              !correctionLinks[existing.ksefId];
+            const needsCorrectionMetadata = existing.kind === "correction" &&
+              (!existing.correctionMetadataChecked || !existing.correctionOf || !existing.correctionAmountMode);
             const needsSupplier = existing.direction === "received" && !existing.sellerNip;
             if (needsBuyerIdentity(existing)) {
               // Older versions saved the financial values without buyer metadata.
@@ -98,21 +104,40 @@ export async function synchronizeKsefMonth(
                 ledger = updated;
               }
             }
-            if (needsCorrectionLink || needsSupplier) {
+            if (needsCorrectionMetadata || needsSupplier) {
               // Re-read authoritative KSeF XML, but never silently overwrite
               // original financial values or correction identities.
-              const xml = await reader.downloadXml(auth.accessToken, ref.ksefNumber);
-              const recovered = parseMinimalFa3(xml, ref.ksefNumber, nip, direction);
+              let recovered: InvoiceLedger["invoices"][number];
+              try {
+                recovered = parseMinimalFa3(await reader.downloadXml(auth.accessToken, ref.ksefNumber), ref.ksefNumber, nip, direction);
+              } catch (reason) {
+                failures.push(`${ref.ksefNumber}: ${reason instanceof Error ? reason.message : "Nie można odzyskać danych KSeF"}`);
+                continue;
+              }
               if (recovered.kind !== existing.kind || recovered.issueDate !== existing.issueDate ||
                   recovered.currency !== existing.currency || recovered.netMinor !== existing.netMinor ||
                   recovered.vatMinor !== existing.vatMinor || recovered.grossMinor !== existing.grossMinor ||
                   recovered.vatPlnMinor !== existing.vatPlnMinor) {
-                throw new Error("KSeF metadata does not match stored immutable invoice");
+                failures.push(`${ref.ksefNumber}: dane KSeF nie odpowiadają zapisanej fakturze`);
+                continue;
               }
-              if (needsCorrectionLink && recovered.correctionOf &&
+              if (needsCorrectionMetadata && recovered.correctionOf &&
                   recovered.correctionAmountMode === "delta") {
-                await whileActive(() => saveCorrectionLink(nip, existing.ksefId, recovered.correctionOf!));
-                correctionLinks[existing.ksefId] = recovered.correctionOf;
+                if (correctionLinks[existing.ksefId] && correctionLinks[existing.ksefId] !== recovered.correctionOf)
+                  throw new Error(`${ref.ksefNumber}: sprzeczne powiązanie korekty KSeF`);
+                const enriched = {
+                  ...existing,
+                  correctionOf: recovered.correctionOf,
+                  correctionAmountMode: recovered.correctionAmountMode,
+                  correctionTiming: recovered.correctionTiming,
+                  correctedIssueDate: recovered.correctedIssueDate,
+                  correctedInvoiceNumber: recovered.correctedInvoiceNumber,
+                  correctedSaleDate: recovered.correctedSaleDate,
+                  correctionMetadataChecked: true as const,
+                };
+                const updated = mergeKsefInvoices(ledger, [enriched]);
+                await whileActive(() => persistInvoiceLedger({ taxpayerNip: nip, invoices: [enriched] }));
+                ledger = updated;
               }
               if (needsSupplier && recovered.sellerNip) {
                 const enriched = {
@@ -128,27 +153,22 @@ export async function synchronizeKsefMonth(
             }
             continue;
           }
-          if (ledger.synchronizedMonths?.[month]) {
-            await whileActive(() => invalidateInvoiceMonth(nip, month));
-            const synchronizedMonths = { ...ledger.synchronizedMonths };
-            delete synchronizedMonths[month];
-            ledger = { ...ledger, synchronizedMonths };
-          }
           const xml = await reader
             .downloadXml(auth.accessToken, ref.ksefNumber)
             .catch((reason: unknown) => {
               failures.push(
-                `Pobieranie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
+                `${ref.ksefNumber}: Pobieranie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
               );
               return null;
             });
           if (xml === null) continue;
           try {
             const invoice = parseMinimalFa3(xml, ref.ksefNumber, nip, direction as InvoiceDirection);
-            newInvoices.push(ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice);
+            if (invoice.issueDate >= "2026-01-01")
+              newInvoices.push(ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice);
           } catch (reason) {
             failures.push(
-              `Parsowanie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
+              `${ref.ksefNumber}: Parsowanie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
             );
           }
         }
@@ -159,6 +179,33 @@ export async function synchronizeKsefMonth(
           );
         if (!result.hasMore) break;
         page += 1;
+      }
+    }
+    // Fetch missing parents by official identifier. This also covers incomplete
+    // chains in already-synced months without treating a direct fetch as coverage.
+    const known = new Set(ledger.invoices.map(invoice => invoice.ksefId));
+    const attempted = new Set<string>();
+    const pending = ledger.invoices.filter(invoice => invoice.kind === "correction" && invoice.issueDate.startsWith(month));
+    for (const correction of pending) {
+      const parentId = correction.correctionOf ?? correctionLinks[correction.ksefId];
+      if (!parentId || known.has(parentId) || attempted.has(parentId)) continue;
+      if (attempted.size >= 100) {
+        failures.push("Osiągnięto limit odzyskiwania faktur pierwotnych; ponów synchronizację.");
+        break;
+      }
+      attempted.add(parentId);
+      try {
+        const parent = parseMinimalFa3(await reader.downloadXml(auth.accessToken, parentId), parentId, nip, correction.direction);
+        if (parent.issueDate < "2026-01-01" || parent.issueDate > correction.issueDate ||
+            parent.currency !== correction.currency || (correction.correctedIssueDate && parent.issueDate !== correction.correctedIssueDate))
+          throw new Error("Faktura pierwotna jest poza zakresem lub ma niezgodne dane");
+        const updated = mergeKsefInvoices(ledger, [parent]);
+        await whileActive(() => persistInvoiceLedger({ taxpayerNip: nip, invoices: [parent] }));
+        ledger = updated;
+        known.add(parent.ksefId);
+        if (parent.kind === "correction") pending.push(parent);
+      } catch (reason) {
+        failures.push(`${correction.ksefId}: brak faktury pierwotnej ${parentId} (${reason instanceof Error ? reason.message : "błąd KSeF"})`);
       }
     }
     if (failures.length)

@@ -7,8 +7,7 @@ import { settingsForMonth } from "./taxSettings";
 import type { MonthlyTaxFacts } from "./monthlyTaxFacts";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
 import type { SupplierVatRules } from "./purchaseVatRules";
-import { resolveInvoicePln } from "./invoicePlnAmounts";
-import { projectEffectiveInvoices } from "./effectiveInvoices";
+import { ksefTaxEntries } from "./ksefTaxEntries";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
 import { calculateZus, healthBand } from "./tax/zus";
@@ -16,6 +15,7 @@ import { calculateZus, healthBand } from "./tax/zus";
 export type CompleteTaxEstimate = {
   missing: string[];
   assumptions?: string[];
+  provisional?: string[];
   pitPayablePln?: string;
   vatPayablePln?: string;
   vatCarryForwardPln?: string;
@@ -49,10 +49,8 @@ export function estimateCompleteTaxes(
       missing: ["Brak zweryfikowanych reguł podatkowych dla tego roku"],
     };
   const missing: string[] = [];
-  const projection = projectEffectiveInvoices(ledger.invoices, correctionLinks);
-  if (projection.unresolved.length) return {
-    missing: projection.unresolved.map(issue => `Korekta KSeF ${issue.ksefId}: ${issue.reason}`),
-  };
+  const entries = ksefTaxEntries(ledger, target, reviews, supplierVatRules, correctionLinks);
+  if (entries.missing.length) return { missing: entries.missing };
   const assumptions: string[] = [];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
@@ -61,6 +59,7 @@ export function estimateCompleteTaxes(
     ? roundWholePln(BigInt(opening.openingVatMinor))
     : 0n;
   let deductionCarryMinor = 0n;
+  let revenueReductionCarry = 0n;
   let ytdRevenue = 0n;
   let ytdPaidSocial = 0n;
   let taxYear = 2026;
@@ -85,43 +84,12 @@ export function estimateCompleteTaxes(
       missing.push("Brak pełnej synchronizacji KSeF za " + month);
       break;
     }
-    const invoices = projection.invoices.filter(
-      (i) =>
-        (reviews[i.ksefId]?.accountingMonth ?? i.issueDate.slice(0, 7)) ===
-        month,
-    );
-    const stale = invoices.find(i => i.correctionCount > 0 &&
-      reviews[i.ksefId]?.approvedThroughKsefId !== i.lastDocumentKsefId);
-    if (stale) {
-      missing.push("Zatwierdź najnowszą korektę KSeF dla faktury " + stale.ksefId +
-        " (ostatni dokument: " + stale.lastDocumentKsefId + ")");
-      break;
-    }
-    const unresolved = invoices.find(i =>
-      resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules) === null);
-    if (unresolved) {
-      missing.push("Uzupełnij kwoty PLN lub korektę faktury " + unresolved.ksefId +
-        " (" + month + ", " + unresolved.currency + ", " + unresolved.kind + ") w zakładce Faktury");
-      break;
-    }
-    const normalized = invoices.map(i => ({
-      direction: i.direction,
-      amounts: resolveInvoicePln(i, reviews[i.ksefId], supplierVatRules)!,
-    }));
-    // Standard KSeF invoices are classified automatically. Saved invoice
-    // overrides (including zero deductible VAT) remain authoritative.
-    if (invoices.some(i => i.direction === "received" &&
-        i.sellerNip !== undefined && !/^\d{10}$/.test(i.sellerNip))) {
-      missing.push("Nieprawidłowy NIP dostawcy za " + month);
-      break;
-    }
-    const income = normalized.filter(i => i.direction === "issued");
-    const revenue = income.reduce((total, i) => total + i.amounts.net, 0n);
-    if (revenue < 0n) {
-      missing.push("Ujemna suma przychodów po korektach za " + month +
-        " wymaga rozliczenia nadwyżki w kolejnym okresie");
-      break;
-    }
+    const booking = entries.months.get(month);
+    const netRevenue = (booking?.revenue ?? 0n) - revenueReductionCarry;
+    // A reduction exceeding this month's revenue is used against following
+    // periods. The existing PIT/ZUS engine receives only recognized revenue.
+    const revenue = netRevenue > 0n ? netRevenue : 0n;
+    revenueReductionCarry = netRevenue < 0n ? -netRevenue : 0n;
     if (Number(month.slice(0, 4)) !== taxYear) {
       taxYear = Number(month.slice(0, 4));
       ytdRevenue = 0n;
@@ -144,7 +112,7 @@ export function estimateCompleteTaxes(
     // Infer standard contributions only if explicit payment data is absent;
     // never treat estimated amounts as verified payments.
     const historical = month < currentMonth;
-    if (!facts && !historical && (invoices.length > 0 || settings.jdgActive)) {
+    if (!facts && !historical && (booking || settings.jdgActive)) {
       missing.push(
         "Uzupełnij zapłacone składki w " + month + " (wpisz 0, jeżeli brak)",
       );
@@ -170,9 +138,6 @@ export function estimateCompleteTaxes(
     if (!facts && historical) {
       assumptions.push("Składki ZUS w " + month + " oszacowane jako opłacone według standardowego wymiaru.");
     }
-    const outputVat = income.reduce((total, i) => total + i.amounts.vat, 0n);
-    const inputVat = normalized.filter(i => i.direction === "received")
-      .reduce((total, i) => total + i.amounts.deductibleVat, 0n);
     // January uses the saved opening credit; subsequent months inherit calculated carry-forward.
     result = calculateNativeMonth({
       revenueByRate: [{ rateBasisPoints: 1200, revenueMinor: revenue }],
@@ -183,9 +148,9 @@ export function estimateCompleteTaxes(
         healthContributionPaidMinor: healthPaid,
       },
       vat: {
-        outputBeforeCorrections: outputVat,
+        outputBeforeCorrections: booking?.outputVat ?? 0n,
         salesCorrections: 0n,
-        deductibleInput: inputVat,
+        deductibleInput: booking?.inputVat ?? 0n,
         adjustments: 0n,
         carryForward: vatCreditPln * 100n,
       },
@@ -195,21 +160,14 @@ export function estimateCompleteTaxes(
     deductionCarryMinor = result.pit.deductionsCarryForwardMinor;
   }
   if (missing.length || !result) {
-    const verifiedEmpty =
-      Boolean(ledger.synchronizedMonths?.[target]) &&
-      !ledger.invoices.some(
-        (invoice) =>
-          (reviews[invoice.ksefId]?.accountingMonth ??
-            invoice.issueDate.slice(0, 7)) === target,
-      );
     return {
       missing: missing.length ? missing : ["Brak wyniku rozliczenia"],
-      ...(verifiedEmpty ? { pitPayablePln: "0", vatPayablePln: "0" } : {}),
     };
   }
   return {
     missing: [],
     assumptions,
+    ...(entries.provisional.length ? { provisional: entries.provisional } : {}),
     pitPayablePln: result.pitPayablePln.toString(),
     vatPayablePln: result.vatPayablePln.toString(),
     vatCarryForwardPln: result.vat.carryForward.toString(),

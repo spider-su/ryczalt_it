@@ -19,9 +19,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
   useEffect(() => {
     setAccountingMonth(review?.accountingMonth ?? invoice.issueDate.slice(0, 7));
   }, [review?.accountingMonth, invoice.issueDate]);
-  const latestId = "lastDocumentKsefId" in invoice ? invoice.lastDocumentKsefId : invoice.ksefId;
-  const needsCorrectionReview = latestId !== invoice.ksefId &&
-    review?.approvedThroughKsefId !== latestId;
+  const hasFinancialCorrection = "financialCorrection" in invoice && invoice.financialCorrection === true;
   const supported = invoice.kind === "standard" && invoice.currency === "PLN";
   const automatic = supported && invoice.direction === "received"
     ? deductiblePurchaseVat(invoice, supplierRules) : null;
@@ -38,8 +36,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         ksefId: invoice.ksefId,
         direction: invoice.direction,
         accountingMonth,
-        approvedThroughKsefId: latestId,
-        ...(invoice.direction === "received" ? {
+        ...(invoice.direction === "received" && !hasFinancialCorrection ? {
           deductibleVatMinor: (override ?? deductible ?? 0n).toString(),
         } : {}),
       });
@@ -55,6 +52,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         VAT do odliczenia: {deductible === null ? "wymaga odrębnego rozliczenia" : pln(deductible)}
       </Text>
       {automatic !== null ? <Text>Automatycznie: {category === "vehicle" ? "50% paliwo/pojazd" : "100% pozostałe"} z VAT faktury ({pln(BigInt(invoice.vatMinor))}). {review?.deductibleVatMinor !== undefined ? "Obowiązuje zapisany wyjątek dla tej faktury." : ""}</Text> : null}
+      {hasFinancialCorrection ? null : <>
       <Text>Wyjątek dla tej faktury, jeżeli VAT nie podlega standardowemu odliczeniu:</Text>
       <View style={{flexDirection:"row",gap:6}}>
         {([["100%",100n],["50%",50n],["0%",0n]] as const).map(([label,percentage])=>
@@ -64,6 +62,7 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
             <Text>{label}</Text>
           </Pressable>)}
       </View>
+      </>}
     </> : <Text>Przychód i VAT sprzedaży pobierane automatycznie z faktury KSeF (ryczałt 12%).</Text>}
     {review?.accountingMonth !== undefined || accountingMonth !== invoice.issueDate.slice(0, 7) ? <>
       <Text>Miesiąc księgowania (RRRR-MM)</Text>
@@ -73,10 +72,6 @@ export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSav
         <Text>Zapisz miesiąc księgowania</Text>
       </Pressable>
     </> : null}
-    {needsCorrectionReview ? <Pressable accessibilityRole="button" disabled={busy || !supported}
-      onPress={() => void save()} style={{padding:10,backgroundColor:c.accentSoft,borderRadius:8}}>
-      <Text style={{fontWeight:"700"}}>Zatwierdź najnowszą korektę KSeF ({latestId})</Text>
-    </Pressable> : null}
     {error ? <Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text> : null}
   </View>;
 }

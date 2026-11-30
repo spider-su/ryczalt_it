@@ -2,6 +2,36 @@ import { describe, expect, it } from "vitest";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
 const body = `<Faktura xmlns="http://crd.gov.pl/wzor/example/fa3"><Podmiot1><NIP>1111111111</NIP></Podmiot1><Podmiot2><NIP>2222222222</NIP></Podmiot2><Fa><KodWaluty>PLN</KodWaluty><RodzajFaktury>VAT</RodzajFaktury><P_1>2026-08-29</P_1><P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_13_2>50.00</P_13_2><P_14_2>4.00</P_14_2><P_15>177.00</P_15></Fa></Faktura>`;
 describe("FA3 invoice parser", () => {
+  const linkedZero = body.replace(/<P_13_1>[\s\S]*?<\/P_15>/, "<P_15>0</P_15>")
+    .replace("<RodzajFaktury>VAT</RodzajFaktury>",
+      "<RodzajFaktury>KOR</RodzajFaktury><TypKorekty>1</TypKorekty><DaneFaKorygowanej><DataWystFaKorygowanej>2026-07-02</DataWystFaKorygowanej><NrFaKorygowanej>FV/1</NrFaKorygowanej><NrKSeFFaKorygowanej>ORIGINAL</NrKSeFFaKorygowanej></DaneFaKorygowanej>");
+  it("recognizes the backend's linked non-financial correction shape with absent totals", () => {
+    const dated = linkedZero.replace("</P_1>", "</P_1><P_6>2026-07-03</P_6>");
+    expect(parseMinimalFa3(dated, "KOR", "1111111111", "issued")).toMatchObject({
+      grossMinor:"0", netMinor:"0", vatMinor:"0", correctionOf:"ORIGINAL",
+      correctedIssueDate:"2026-07-02", correctedSaleDate:"2026-07-03", correctionTiming:"1",
+    });
+  });
+  it("retains signed zero-rated and exempt adjustments with optional VAT and gross fields", () => {
+    const exempt = linkedZero.replace("<P_15>0</P_15>", "<P_13_7>-30.00</P_13_7><P_13_6_1>10.00</P_13_6_1>");
+    expect(parseMinimalFa3(exempt, "KOR", "1111111111", "issued")).toMatchObject({
+      grossMinor:"-2000",netMinor:"-2000",vatMinor:"0",
+    });
+  });
+  it("keeps zero gross with before/after lines unresolved when summary amounts are absent", () => {
+    const withLines = linkedZero.replace("</Fa>", "<FaWiersz><P_7>A</P_7><P_11>25</P_11><StanPrzed>1</StanPrzed></FaWiersz></Fa>");
+    expect(() => parseMinimalFa3(withLines, "KOR", "1111111111", "issued")).toThrow("KOR: Invoice totals are incomplete (P_13, P_14)");
+  });
+  it("uses signed summary deltas once when before/after positions are present", () => {
+    const withLines = linkedZero.replace("<P_15>0</P_15>",
+      "<P_13_1>10</P_13_1><P_14_1>2.30</P_14_1><P_15>12.30</P_15><FaWiersz><P_11>25</P_11><StanPrzed>1</StanPrzed></FaWiersz><FaWiersz><P_11>35</P_11></FaWiersz>");
+    expect(parseMinimalFa3(withLines, "KOR", "1111111111", "issued")).toMatchObject({netMinor:"1000",vatMinor:"230",grossMinor:"1230"});
+  });
+  it("recognizes unchanged monetary positions when a paired line corrects only its description", () => {
+    const line = "<NrWierszaFa>1</NrWierszaFa><P_11>25</P_11><P_12>23</P_12>";
+    const withLines = linkedZero.replace("</Fa>", `<FaWiersz>${line}<P_7>Before</P_7><StanPrzed>1</StanPrzed></FaWiersz><FaWiersz>${line}<P_7>After</P_7></FaWiersz></Fa>`);
+    expect(parseMinimalFa3(withLines, "KOR", "1111111111", "issued")).toMatchObject({netMinor:"0",vatMinor:"0",grossMinor:"0"});
+  });
   it("stores only the main buyer's name and domestic NIP on issued invoices", () => {
     const xml = body.replace("<Podmiot2><NIP>2222222222</NIP></Podmiot2>",
       "<Podmiot2><DaneIdentyfikacyjne><NIP>2222222222</NIP><Nazwa>Klient Demo</Nazwa></DaneIdentyfikacyjne></Podmiot2><Podmiot3><DaneIdentyfikacyjne><NIP>3333333333</NIP><Nazwa>Odbiorca Demo</Nazwa></DaneIdentyfikacyjne></Podmiot3>");
