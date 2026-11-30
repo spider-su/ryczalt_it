@@ -28,6 +28,11 @@ export interface KsefInvoice {
   serviceDescription?: string;
   /** FA(3) correction monetary fields represent signed changes to the referenced version. */
   correctionAmountMode?: "delta";
+  correctionTiming?: "1" | "2" | "3";
+  correctedIssueDate?: string;
+  correctedInvoiceNumber?: string;
+  correctionMetadataChecked?: true;
+  correctedSaleDate?: string;
   classification: AccountingClassification;
   source: "ksef";
 }
@@ -67,6 +72,12 @@ function validInvoice(invoice: KsefInvoice, nip: string): boolean {
     MONEY.test(invoice.netMinor) && MONEY.test(invoice.vatMinor) && MONEY.test(invoice.grossMinor) &&
     (invoice.vatPlnMinor === undefined || MONEY.test(invoice.vatPlnMinor)) &&
     (invoice.correctionAmountMode === undefined || (invoice.kind === "correction" && invoice.correctionAmountMode === "delta")) &&
+    (invoice.correctionTiming === undefined || (invoice.kind === "correction" && ["1", "2", "3"].includes(invoice.correctionTiming))) &&
+    (invoice.correctedIssueDate === undefined || (invoice.kind === "correction" && validCalendarDate(invoice.correctedIssueDate))) &&
+    (invoice.correctedInvoiceNumber === undefined || (invoice.kind === "correction" && typeof invoice.correctedInvoiceNumber === "string" &&
+      invoice.correctedInvoiceNumber.trim().length > 0 && invoice.correctedInvoiceNumber.length <= 256)) &&
+    (invoice.correctedSaleDate === undefined || (invoice.kind === "correction" && validCalendarDate(invoice.correctedSaleDate))) &&
+    (invoice.correctionMetadataChecked === undefined || (invoice.kind === "correction" && invoice.correctionMetadataChecked === true)) &&
     ["issued", "received"].includes(invoice.direction) &&
     ["standard", "correction", "advance", "final", "other"].includes(invoice.kind) &&
     ["unclassified", "taxable", "exempt", "outside_scope"].includes(invoice.classification);
@@ -90,15 +101,16 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
       const same = previous.taxpayerNip === invoice.taxpayerNip && previous.direction === invoice.direction &&
         previous.kind === invoice.kind && previous.issueDate === invoice.issueDate && previous.currency === invoice.currency &&
         previous.grossMinor === invoice.grossMinor && previous.netMinor === invoice.netMinor && previous.vatMinor === invoice.vatMinor &&
-        previous.vatPlnMinor === invoice.vatPlnMinor && previous.correctionOf === invoice.correctionOf &&
-        previous.correctionAmountMode === invoice.correctionAmountMode && previous.source === invoice.source;
+        previous.vatPlnMinor === invoice.vatPlnMinor && previous.source === invoice.source;
       if (!same) throw new Error("Conflicting immutable KSeF invoice");
-      for (const key of ["saleDate", "sellerNip", "sellerName", "buyerNip", "buyerName", "serviceDescription"] as const) {
+      for (const key of ["saleDate", "sellerNip", "sellerName", "buyerNip", "buyerName", "serviceDescription",
+        "correctionOf", "correctionAmountMode", "correctionTiming", "correctedIssueDate", "correctedInvoiceNumber", "correctedSaleDate"] as const) {
         if (previous[key] !== undefined && invoice[key] !== undefined && previous[key] !== invoice[key])
           throw new Error("Conflicting immutable KSeF metadata");
       }
       merged.set(invoice.ksefId, {
         ...previous,
+        invoiceNumber: previous.invoiceNumber ?? invoice.invoiceNumber,
         saleDate: previous.saleDate ?? invoice.saleDate,
         sellerNip: previous.sellerNip ?? invoice.sellerNip,
         sellerName: previous.sellerName ?? invoice.sellerName,
@@ -106,6 +118,13 @@ export function mergeKsefInvoices(ledger: InvoiceLedger, incoming: readonly Ksef
         buyerName: previous.buyerName ?? invoice.buyerName,
         buyerIdentityChecked: previous.buyerIdentityChecked ?? invoice.buyerIdentityChecked,
         serviceDescription: previous.serviceDescription ?? invoice.serviceDescription,
+        correctionOf: previous.correctionOf ?? invoice.correctionOf,
+        correctionAmountMode: previous.correctionAmountMode ?? invoice.correctionAmountMode,
+        correctionTiming: previous.correctionTiming ?? invoice.correctionTiming,
+        correctedIssueDate: previous.correctedIssueDate ?? invoice.correctedIssueDate,
+        correctedInvoiceNumber: previous.correctedInvoiceNumber ?? invoice.correctedInvoiceNumber,
+        correctedSaleDate: previous.correctedSaleDate ?? invoice.correctedSaleDate,
+        correctionMetadataChecked: previous.correctionMetadataChecked ?? invoice.correctionMetadataChecked,
       });
     } else merged.set(invoice.ksefId, invoice);
   }

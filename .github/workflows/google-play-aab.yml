@@ -19,6 +19,7 @@ jobs:
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       EXPO_PUBLIC_PRODUCT_TIER: free
     steps:
+      - uses: actions/checkout@v4
       - name: Check Play upload signing secrets
         env:
           PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
@@ -33,7 +34,6 @@ jobs:
               exit 1
             fi
           done
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -52,24 +52,24 @@ jobs:
       - run: npx expo-doctor
       - name: Generate Android project
         run: npx expo prebuild --clean --platform android --no-install
+      - name: Use installed JDK instead of remote Foojay toolchain provisioning
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path('node_modules/@react-native/gradle-plugin/settings.gradle.kts')
+          source = settings.read_text()
+          plugin = 'id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0")'
+          if source.count(plugin) != 1:
+              raise SystemExit('React Native Foojay plugin declaration has changed')
+          settings.write_text(source.replace(plugin, ''))
+          PY
       - name: Configure Play upload signing
         env:
           PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
-          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
-          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
-          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for key in PLAY_UPLOAD_KEYSTORE_BASE64 PLAY_UPLOAD_STORE_PASSWORD PLAY_UPLOAD_KEY_ALIAS PLAY_UPLOAD_KEY_PASSWORD; do
-            if [ -z "${!key:-}" ]; then echo "::error::Missing signing secret $key"; exit 1; fi
-          done
+          umask 077
           printf '%s' "$PLAY_UPLOAD_KEYSTORE_BASE64" | base64 --decode > android/app/play-upload.jks
-          cat >> android/gradle.properties <<EOF
-          PLAY_UPLOAD_STORE_FILE=play-upload.jks
-          PLAY_UPLOAD_STORE_PASSWORD=$PLAY_UPLOAD_STORE_PASSWORD
-          PLAY_UPLOAD_KEY_ALIAS=$PLAY_UPLOAD_KEY_ALIAS
-          PLAY_UPLOAD_KEY_PASSWORD=$PLAY_UPLOAD_KEY_PASSWORD
-          EOF
           python3 - <<'PY'
           from pathlib import Path
           path=Path('android/app/build.gradle')
@@ -78,10 +78,10 @@ jobs:
           assert anchor in data, 'Gradle buildTypes block not found'
           data=data.replace(anchor, '''    signingConfigs {
               playUpload {
-                  storeFile file(project.property("PLAY_UPLOAD_STORE_FILE"))
-                  storePassword project.property("PLAY_UPLOAD_STORE_PASSWORD")
-                  keyAlias project.property("PLAY_UPLOAD_KEY_ALIAS")
-                  keyPassword project.property("PLAY_UPLOAD_KEY_PASSWORD")
+                  storeFile file("play-upload.jks")
+                  storePassword providers.environmentVariable("PLAY_UPLOAD_STORE_PASSWORD").get()
+                  keyAlias providers.environmentVariable("PLAY_UPLOAD_KEY_ALIAS").get()
+                  keyPassword providers.environmentVariable("PLAY_UPLOAD_KEY_PASSWORD").get()
               }
           }
           '''+anchor,1)
@@ -94,6 +94,10 @@ jobs:
           PY
       - name: Build signed release AAB
         working-directory: apps/mobile/android
+        env:
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew --no-daemon bundleRelease
       - name: Verify AAB
         run: |
@@ -104,8 +108,10 @@ jobs:
           assert len(paths)==1, f'Expected one AAB: {paths}'
           with ZipFile(paths[0]) as bundle:
               assert any(n.endswith('index.android.bundle') for n in bundle.namelist()), 'JavaScript bundle missing'
+              assert any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in bundle.namelist()), 'Bundle is unsigned'
           print('Standalone AAB bundle present:',paths[0])
           PY
+          jarsigner -verify android/app/build/outputs/bundle/release/*.aab
       - name: Upload AAB for manual Play Console submission
         uses: actions/upload-artifact@v4
         with:

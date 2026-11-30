@@ -1,6 +1,8 @@
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import { needsBuyerIdentity } from "./invoiceLedger";
+import { loadCorrectionLinks } from "./correctionLinks";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 
 /** A successful checkpoint, not a nonempty invoice list, determines coverage. */
 export function monthsToSynchronize(
@@ -35,7 +37,10 @@ export async function synchronizeKsefHistory(
     const now = new Date();
     const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const ledger = await readInvoiceLedger(nip);
-    const legacy = ledger.invoices.filter(i => (i.direction === "received" && !i.sellerNip) || needsBuyerIdentity(i))
+    const unresolved = new Set(projectEffectiveInvoices(ledger.invoices, await loadCorrectionLinks(nip))
+      .unresolved.map(issue => issue.ksefId));
+    const legacy = ledger.invoices.filter(i => (i.direction === "received" && !i.sellerNip) || needsBuyerIdentity(i) ||
+        (i.kind === "correction" && (!i.correctionMetadataChecked || unresolved.has(i.ksefId))))
       .map(i => i.issueDate.slice(0, 7));
     const months = monthsToSynchronize(ledger.synchronizedMonths ?? {}, currentMonth, legacy);
     const failures: string[] = [];

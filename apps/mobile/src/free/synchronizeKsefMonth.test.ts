@@ -10,6 +10,7 @@ vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: mocks.read, persistIn
 vi.mock("./localCompany", () => ({ loadCompany: mocks.company }));
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import type { KsefInvoice } from "./invoiceLedger";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
 const nip = "8133703437";
 const ledger = { taxpayerNip: nip, invoices: [] };
 beforeEach(() => { vi.resetAllMocks(); mocks.correctionLinks.mockResolvedValue({}); mocks.saveCorrectionLink.mockResolvedValue(undefined); mocks.credential.mockResolvedValue("token"); mocks.auth.mockResolvedValue({accessToken:"access"}); mocks.read.mockResolvedValue(ledger); mocks.company.mockResolvedValue({nip}); mocks.list.mockResolvedValue({invoices:[],hasMore:false}); mocks.write.mockResolvedValue(undefined); });
@@ -67,18 +68,30 @@ describe("KSeF synchronization commit", () => {
     expect(mocks.write.mock.calls[0]?.[0].invoices).toHaveLength(1);
     expect(mocks.write.mock.calls[0]?.[0].synchronizedMonths?.["2026-09"]).toBeUndefined();
   });
-  it("recovers a legacy correction reference without modifying stored invoices", async () => {
-    const old = { taxpayerNip: nip, source:"ksef", ksefId:"CORR-KSEF", direction:"issued",
+  it("repairs legacy metadata, recovers the missing original by KSeF ID, and merges only once after resync", async () => {
+    const original: KsefInvoice = { ...old, ksefId: "ORIGINAL-KSEF", issueDate:"2026-07-02", buyerIdentityChecked: true };
+    const legacy: KsefInvoice = { taxpayerNip: nip, source:"ksef", ksefId:"CORR-KSEF", direction:"issued",
       kind:"correction", issueDate:"2026-11-10", currency:"PLN", grossMinor:"-12300", netMinor:"-10000", vatMinor:"-2300", classification:"unclassified" };
-    mocks.read.mockResolvedValue({taxpayerNip:nip,invoices:[old]});
-    mocks.list.mockResolvedValueOnce({invoices:[{ksefNumber:old.ksefId}],hasMore:false})
+    mocks.read.mockResolvedValue({taxpayerNip:nip,invoices:[legacy]});
+    mocks.list.mockResolvedValueOnce({invoices:[{ksefNumber:legacy.ksefId}],hasMore:false})
       .mockResolvedValueOnce({invoices:[],hasMore:false});
     mocks.download.mockResolvedValue("<xml/>");
-    mocks.parse.mockReturnValue({...old,correctionOf:"ORIGINAL-KSEF",correctionAmountMode:"delta"});
-    await synchronizeKsefMonth(nip,"2026-11");
-    expect(mocks.saveCorrectionLink).toHaveBeenCalledWith(nip,"CORR-KSEF","ORIGINAL-KSEF");
-    expect(mocks.write).toHaveBeenCalledTimes(1);
-    expect(mocks.write.mock.calls[0]?.[0].invoices).toHaveLength(0);
+    mocks.parse.mockReturnValueOnce({...legacy,correctionOf:"ORIGINAL-KSEF",correctionAmountMode:"delta",
+      correctionTiming: "2", correctedIssueDate: original.issueDate, correctionMetadataChecked: true})
+      .mockReturnValueOnce(original);
+    const repaired = await synchronizeKsefMonth(nip,"2026-11");
+    expect(mocks.write.mock.calls[0]?.[0].invoices[0]).toMatchObject({
+      ksefId:legacy.ksefId, correctionOf:"ORIGINAL-KSEF", correctionMetadataChecked:true, netMinor:legacy.netMinor,
+    });
+    expect(mocks.download).toHaveBeenCalledWith("access", "ORIGINAL-KSEF");
+    expect(mocks.write).toHaveBeenCalledTimes(3);
+    expect(repaired.synchronizedMonths?.["2026-07"]).toBeUndefined();
+    expect(projectEffectiveInvoices(repaired.invoices).invoices).toMatchObject([{ ksefId: original.ksefId, grossMinor: "0" }]);
+    mocks.read.mockResolvedValue(repaired);
+    mocks.list.mockResolvedValueOnce({invoices:[{ksefNumber:legacy.ksefId}],hasMore:false});
+    const repeated = await synchronizeKsefMonth(nip, "2026-11");
+    expect(mocks.download).toHaveBeenCalledTimes(2);
+    expect(repeated.invoices).toEqual(repaired.invoices);
   });
   it("does not write after a company change", async () => {
     mocks.company.mockResolvedValue({nip:"0000000000"});

@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
-import { projectEffectiveInvoices } from "./effectiveInvoices";
+import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
 import { loadCorrectionLinks } from "./correctionLinks";
 import {
   loadTaxSettings,
@@ -38,6 +38,9 @@ import { MonthPaymentStatus } from "./MonthPaymentStatus";
 import { MonthlyTaxFactsEditor } from "./MonthlyTaxFactsEditor";
 import { loadKsefCredentialMetadata } from "./ksefCredentials";
 import { useNetworkState } from "expo-network";
+import { sourceReview } from "./ksefTaxEntries";
+import { resolveInvoicePln } from "./invoicePlnAmounts";
+import type { MonthLiability } from "./monthlyPaymentStatus";
 import { freeColors as c } from "./freePalette";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
@@ -199,11 +202,11 @@ export function LocalAccountingOverview({
     setInvoiceReviews({});
     setFactsMonth(null);
     setFactsError(false);
-    const months = month >= "2026-01" ? monthsSince2026(month) : [];
+    const months = latestMonth >= "2026-01" ? monthsSince2026(latestMonth) : [];
     void Promise.all(
       months.map(async (m) => ({
         month: m,
-        facts: await loadMonthlyTaxFacts(nip, m),
+        facts: m <= month ? await loadMonthlyTaxFacts(nip, m) : null,
         reviews: await loadMonthInvoiceReviews(nip, m),
       })),
     )
@@ -224,7 +227,7 @@ export function LocalAccountingOverview({
     return () => {
       live = false;
     };
-  }, [nip, month, factsRevision]);
+  }, [nip, month, latestMonth, factsRevision]);
   async function sync(selectedMonthOnly = false) {
     if (syncInProgress.current) return;
     syncInProgress.current = true;
@@ -282,7 +285,7 @@ export function LocalAccountingOverview({
   }, [startSync, active, credential, loadedNip, loadError, nip]);
 
   const projection = useMemo(
-    () => projectEffectiveInvoices(ledger.invoices, correctionLinks),
+    () => projectEffectiveInvoices(ledger.invoices.filter(invoice => invoice.issueDate >= "2026-01-01"), correctionLinks),
     [ledger.invoices, correctionLinks],
   );
   const missingBuyerIdentity = useMemo(
@@ -290,32 +293,34 @@ export function LocalAccountingOverview({
     [ledger.invoices],
   );
   const summary = summarizeKsefMonth(ledger, month, correctionLinks);
+  const documents = useMemo(() => new Map(ledger.invoices.map(invoice => [invoice.ksefId, invoice])), [ledger.invoices]);
   const formatSync = (value: string) =>
     new Date(value).toLocaleString("pl-PL", {
       dateStyle: "medium",
       timeStyle: "short",
     });
-  const estimate: CompleteTaxEstimate =
-    month >= "2026-01" &&
-    factsMonth === month &&
-    settingsLoaded &&
-    !settingsError
-      ? estimateCompleteTaxes(
-          ledger,
-          taxSettings,
-          month,
-          factsHistory,
-          invoiceReviews,
-          supplierVatRules,
-          correctionLinks,
-        )
-      : {
+  const calculate = (source: InvoiceLedger) => estimateCompleteTaxes(
+    source, taxSettings, month, factsHistory, invoiceReviews, supplierVatRules, correctionLinks,
+  );
+  const estimate: CompleteTaxEstimate = factsMonth === month && settingsLoaded && !settingsError
+      ? calculate(ledger) : {
           missing: [
             factsError
               ? "Nie można odczytać danych podatkowych miesiąca."
               : "Wczytywanie danych księgowych miesiąca",
           ],
         };
+  function paymentLiability(value: CompleteTaxEstimate): MonthLiability | undefined {
+    if (value.missing.length || value.provisional?.length || value.pitPayablePln === undefined ||
+        value.vatPayablePln === undefined || value.zusPayableMinor === undefined) return undefined;
+    return { pit: (BigInt(value.pitPayablePln) * 100n).toString(),
+      vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
+  }
+  const liability = paymentLiability(estimate);
+  const beforeCorrections = liability && projection.invoices.some(invoice => invoice.correctionCount > 0) &&
+    (mode === "home" || mode === "taxes")
+    ? paymentLiability(calculate({ ...ledger, invoices: ledger.invoices.filter(invoice => invoice.kind !== "correction") }))
+    : undefined;
   const monthly = projection.invoices.filter((invoice) =>
     invoice.issueDate.startsWith(month),
   );
@@ -386,7 +391,7 @@ export function LocalAccountingOverview({
           <View style={styles.rowText}>
             <Text style={styles.title}>{label}</Text>
             <Text style={styles.muted}>
-              {value === undefined ? "Wymaga danych" : "Szacunek"}
+              {value === undefined ? "Wymaga danych" : estimate.provisional?.length ? "Wstępny szacunek" : "Szacunek"}
             </Text>
           </View>
           <Text
@@ -541,13 +546,15 @@ export function LocalAccountingOverview({
                         {total}
                       </Text>
                       {total !== "—" ? (
-                        <Text style={styles.muted}>Szacunek za miesiąc</Text>
+                        <Text style={styles.muted}>{estimate.provisional?.length ? "Wstępny szacunek za miesiąc" : "Szacunek za miesiąc"}</Text>
                       ) : null}
                       <MonthPaymentStatus
                         key={`home:${nip}:${month}`}
                         nip={nip}
                         month={month}
                         currentMonth={latestMonth}
+                        liability={liability}
+                        beforeCorrections={beforeCorrections}
                         summaryOnly
                       />
                       <Button
@@ -573,7 +580,7 @@ export function LocalAccountingOverview({
                     ) : !syncedAt || syncError ? (
                       syncAction
                     ) : estimate.missing.some((reason) =>
-                        reason.startsWith("Zatwierdź księgowanie"),
+                        reason.startsWith("Uzupełnij kwoty PLN") || reason.startsWith("Korekta KSeF"),
                       ) ? (
                       <Button
                         primary
@@ -643,19 +650,16 @@ export function LocalAccountingOverview({
                       </Text>
                     ) : (
                       visible.map((invoice) => {
-                        const review = invoiceReviews[invoice.ksefId];
-                        const approved =
-                          review &&
-                          (invoice.lastDocumentKsefId === invoice.ksefId ||
-                            review.approvedThroughKsefId ===
-                              invoice.lastDocumentKsefId);
+                        const original = documents.get(invoice.ksefId)!;
+                        const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
                           invoice.kind !== "standard" ||
                           invoice.currency !== "PLN";
-                        const automatic =
-                          !exceptional &&
-                          invoice.lastDocumentKsefId === invoice.ksefId &&
-                          !review;
+                        const corrections = invoice.sourceKsefIds.slice(1).map(id => documents.get(id)!);
+                        const automatic = !exceptional;
+                        const ready = automatic || (resolveInvoicePln(original, review, supplierVatRules) !== null &&
+                          corrections.every(doc => !hasCorrectionAmounts(doc) || resolveInvoicePln(
+                            { ...doc, correctionAmountMode: "delta" }, invoiceReviews[doc.ksefId], supplierVatRules) !== null));
                         const open = expanded === invoice.ksefId;
                         const party = open
                           ? invoiceCounterparty(invoice)
@@ -699,16 +703,12 @@ export function LocalAccountingOverview({
                                 </Text>
                                 <Text
                                   style={
-                                    approved || automatic
+                                    ready
                                       ? styles.approved
                                       : styles.review
                                   }
                                 >
-                                  {approved
-                                    ? "Zatwierdzona"
-                                    : automatic
-                                      ? "Rozliczana automatycznie"
-                                      : "Do weryfikacji"}
+                                  {automatic ? "Kwoty z KSeF" : ready ? "Kwoty PLN dostępne" : "Uzupełnij dane rozliczenia"}
                                 </Text>
                               </View>
                               <Text style={styles.amount}>
@@ -752,7 +752,7 @@ export function LocalAccountingOverview({
                                   exceptional ? (
                                     <ExceptionalInvoiceEditor
                                       nip={nip}
-                                      invoice={invoice}
+                                      invoice={original}
                                       review={review}
                                       rules={supplierVatRules}
                                       onSaved={() =>
@@ -776,6 +776,19 @@ export function LocalAccountingOverview({
                                     niedostępne.
                                   </Text>
                                 )}
+                                {corrections.length ? <View style={styles.card}>
+                                  <Text style={styles.title}>Dokumenty korygujące</Text>
+                                  {corrections.map(doc => (
+                                    <View key={doc.ksefId}>
+                                      <Text style={styles.muted}>{doc.issueDate} · {doc.ksefId} · {money(doc.grossMinor, doc.currency)}</Text>
+                                      {hasCorrectionAmounts(doc) && (doc.currency !== "PLN" ||
+                                        doc.correctionTiming === "3" ||
+                                        doc.issueDate.slice(0, 7) !== (review?.accountingMonth ?? invoice.saleDate ?? invoice.issueDate).slice(0, 7)) ?
+                                        <ExceptionalInvoiceEditor nip={nip} invoice={doc} review={invoiceReviews[doc.ksefId]}
+                                          rules={supplierVatRules} onSaved={() => setFactsRevision(value => value + 1)} /> : null}
+                                    </View>
+                                  ))}
+                                </View> : null}
                               </>
                             ) : null}
                           </View>
@@ -792,13 +805,15 @@ export function LocalAccountingOverview({
                       nip={nip}
                       month={month}
                       currentMonth={latestMonth}
+                      liability={liability}
+                      beforeCorrections={beforeCorrections}
                     />
                     {settingsError ? (
                       <Text accessibilityRole="alert" style={styles.error}>
                         Nie można odczytać ustawień podatkowych.
                       </Text>
                     ) : null}
-                    {estimate.missing.map((reason) => (
+                    {[...estimate.missing, ...(estimate.provisional ?? [])].map((reason) => (
                       <Text key={reason} style={styles.review}>
                         • {reason}
                       </Text>

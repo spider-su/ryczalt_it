@@ -5,15 +5,20 @@ import { freeColors as c } from "./freePalette";
 import { loadCompany } from "./localCompany";
 import {
   inferMonthPaid,
-  loadManualMonthPaid,
+  loadMonthPaymentMark,
+  paymentDifferences,
   saveManualMonthPaid,
+  type MonthLiability,
 } from "./monthlyPaymentStatus";
+import { formatMinorUnits } from "../utils/money";
 
 type Props = {
   nip: string;
   month: string;
   currentMonth: string;
   summaryOnly?: boolean;
+  liability?: MonthLiability;
+  beforeCorrections?: MonthLiability;
 };
 
 export function MonthPaymentStatus({
@@ -21,18 +26,25 @@ export function MonthPaymentStatus({
   month,
   currentMonth,
   summaryOnly,
+  liability,
+  beforeCorrections,
 }: Props) {
   const [manual, setManual] = useState<boolean | null>(null);
+  const [markedLiability, setMarkedLiability] = useState<MonthLiability>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const writing = useRef(false);
   const inferred = inferMonthPaid(month, currentMonth);
+  const differences = manual || inferred ? paymentDifferences(markedLiability ?? beforeCorrections, liability) : [];
 
   useEffect(() => {
     let active = true;
-    void loadManualMonthPaid(nip, month)
+    void loadMonthPaymentMark(nip, month)
       .then((value) => {
-        if (active) setManual(value);
+        if (active) {
+          setManual(Boolean(value));
+          setMarkedLiability(value?.liability);
+        }
       })
       .catch(() => {
         if (active) setError("Nie można odczytać statusu płatności.");
@@ -55,9 +67,10 @@ export function MonthPaymentStatus({
           (await loadCompany())?.nip !== nip
         )
           throw new Error("Active company changed");
-        await saveManualMonthPaid(nip, month, next);
+        await saveManualMonthPaid(nip, month, next, next ? liability : undefined);
       });
       setManual(next);
+      setMarkedLiability(next ? liability : undefined);
     } catch {
       setError("Nie można zapisać statusu płatności.");
     } finally {
@@ -75,18 +88,27 @@ export function MonthPaymentStatus({
       )}
       <Text
         accessibilityLiveRegion="polite"
-        style={manual || inferred ? styles.paid : styles.status}
+        style={(manual || inferred) && !differences.length ? styles.paid : styles.status}
       >
         {manual === null
           ? error
             ? "Status niedostępny"
             : "Wczytywanie statusu…"
+          : differences.length
+            ? markedLiability ? "Kwoty zmieniły się od oznaczenia płatności"
+              : "Korekty zmieniły oszacowane kwoty tego miesiąca"
           : manual
             ? "Opłacony · oznaczono ręcznie"
             : inferred
               ? "Opłacony · założenie dla starszego miesiąca"
               : "Brak oznaczenia płatności"}
       </Text>
+      {differences.map(({ key, minor }) => (
+        <Text key={key} style={styles.status}>
+          {key.toUpperCase()}: {BigInt(minor) > 0n ? "+" : ""}{formatMinorUnits(minor, "zł")}
+          {markedLiability ? " względem oznaczenia" : " względem szacunku sprzed korekt"}
+        </Text>
+      ))}
       {!summaryOnly && manual !== null && (manual || !inferred) ? (
         <Pressable
           accessibilityRole="button"

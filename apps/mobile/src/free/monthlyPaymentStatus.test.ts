@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   inferMonthPaid,
   loadManualMonthPaid,
+  loadMonthPaymentMark,
+  paymentDifferences,
   saveManualMonthPaid,
 } from "./monthlyPaymentStatus";
 
@@ -48,5 +50,15 @@ describe("month payment status", () => {
     expect(await loadManualMonthPaid("1234567890", "2026-10")).toBe(false);
     await saveManualMonthPaid("8133703437", "2026-10", false);
     expect(await loadManualMonthPaid("8133703437", "2026-10")).toBe(false);
+  });
+  it("preserves the recorded liability and reports per-tax changes after recalculation", async () => {
+    const recorded = { pit: "10000", vat: "5000", zus: "3000" };
+    await saveManualMonthPaid("1111111111", "2026-07", true, recorded);
+    const mark = await loadMonthPaymentMark("1111111111", "2026-07");
+    expect(mark).toEqual({ paid: true, liability: recorded });
+    expect(paymentDifferences(mark?.liability, { pit: "9000", vat: "6000", zus: "3000" })).toEqual([
+      { key: "pit", minor: "-1000" }, { key: "vat", minor: "1000" },
+    ]);
+    expect(await loadManualMonthPaid("1111111111", "2026-07")).toBe(true);
   });
 });

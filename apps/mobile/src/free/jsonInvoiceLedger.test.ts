@@ -25,6 +25,10 @@ vi.mock("expo-file-system/legacy", () => ({
 }));
 import { deleteInvoiceLedger, persistInvoiceLedger, readInvoiceLedger } from "./jsonInvoiceLedger";
 import { readSecureLedger, deleteSecureLedger } from "./secureInvoiceLedger";
+import { estimateCompleteTaxes, monthsSince2026 } from "./completeTaxEstimate";
+import { parseMinimalFa3 } from "./parseMinimalFa3";
+import { projectEffectiveInvoices } from "./effectiveInvoices";
+import type { TaxSettings } from "./taxSettings";
 const nip = "8133703437";
 const invoice = (id: string) => ({ source: "ksef" as const, taxpayerNip: nip, ksefId: id,
   direction: "received" as const, kind: "standard" as const, issueDate: "2026-09-16",
@@ -32,6 +36,41 @@ const invoice = (id: string) => ({ source: "ksef" as const, taxpayerNip: nip, ks
   classification: "unclassified" as const });
 describe("local JSON invoice persistence", () => {
   beforeEach(() => { files.clear(); vi.clearAllMocks(); });
+  it("parses a July non-financial FA(3) correction and calculates November before and after reload without approval", async () => {
+    const xml = (date: string, fields: string) => `<Faktura xmlns="http://crd.gov.pl/wzor/example/fa3">
+      <Podmiot1><NIP>${nip}</NIP></Podmiot1><Fa><KodWaluty>PLN</KodWaluty><P_1>${date}</P_1>${fields}</Fa></Faktura>`;
+    const standard = "<RodzajFaktury>VAT</RodzajFaktury><P_13_1>10000</P_13_1><P_14_1>2300</P_14_1><P_15>12300</P_15>";
+    const original = parseMinimalFa3(xml("2026-07-02", standard), "JULY-ORIGINAL", nip, "issued");
+    const correction = parseMinimalFa3(xml("2026-07-15",
+      "<RodzajFaktury>KOR</RodzajFaktury><P_15>0</P_15><P_6>2026-07-01</P_6><DaneFaKorygowanej><NrKSeFFaKorygowanej>JULY-ORIGINAL</NrKSeFFaKorygowanej><NrFaKorygowanej>FV/1</NrFaKorygowanej><DataWystFaKorygowanej>2026-07-02</DataWystFaKorygowanej></DaneFaKorygowanej>"),
+    "JULY-CORRECTION", nip, "issued");
+    const november = parseMinimalFa3(xml("2026-11-02", standard), "NOVEMBER", nip, "issued");
+    const months = monthsSince2026("2026-11");
+    const facts = Object.fromEntries(months.map(month => [month, {
+      month, openingVatMinor:"0", paidZusSocialMinor:"0", paidZusHealthMinor:"0",
+    }]));
+    const coverage = Object.fromEntries(months.map(month => [month, "2026-11-30T12:00:00Z"]));
+    const config: TaxSettings = { effectiveFrom:"2026-01", ryczaltRate:"12", vatPayer:true, settlement:"monthly",
+      priorYearRevenueMinor:"0", openingVatMinor:"0", paidZusSocialMinor:"0", paidZusHealthMinor:"0",
+      jdgActive:true, qualifyingUop:false, voluntarySickness:false };
+    await persistInvoiceLedger({ taxpayerNip:nip,invoices:[correction] });
+    await persistInvoiceLedger({ taxpayerNip:nip,invoices:[original,november],synchronizedMonths:coverage });
+    const saved = await readInvoiceLedger(nip);
+    expect(projectEffectiveInvoices(saved.invoices).invoices).toMatchObject([
+      { ksefId:"JULY-ORIGINAL", correctionCount:1, grossMinor:"1230000" }, { ksefId:"NOVEMBER" },
+    ]);
+    expect(estimateCompleteTaxes({...saved,synchronizedMonths:{"2026-11":coverage["2026-11"]!}},
+      [config],"2026-11",facts)).not.toHaveProperty("pitPayablePln");
+    await persistInvoiceLedger({ taxpayerNip:nip,invoices:[correction] });
+    vi.resetModules();
+    const { readInvoiceLedger: reopen } = await import("./jsonInvoiceLedger");
+    const reopened = await reopen(nip);
+    const result = estimateCompleteTaxes(saved,[config],"2026-11",facts);
+    expect(result).toMatchObject({ missing:[], pitPayablePln:"1200",vatPayablePln:"2300",zusPayableMinor:"228664" });
+    expect(result.provisional).toBeUndefined();
+    expect(estimateCompleteTaxes(reopened,[config],"2026-11",facts)).toEqual(result);
+    expect(reopened.invoices).toHaveLength(3);
+  });
   it("persists invoices and month completion across restarts", async () => {
     await persistInvoiceLedger({ taxpayerNip: nip, invoices: [invoice("ksef-1")], synchronizedMonths: { "2026-09": "2026-11-26T13:00:00Z" } });
     expect([...files.values()].every(value => value.startsWith("{"))).toBe(true);

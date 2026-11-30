@@ -5,6 +5,7 @@ import { estimateCompleteTaxes } from "./completeTaxEstimate";
 import type { InvoiceLedger,KsefInvoice } from "./invoiceLedger";
 import type { TaxSettings } from "./taxSettings";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import { paymentDifferences } from "./monthlyPaymentStatus";
 const nip="8133703437";
 const cfg:TaxSettings={effectiveFrom:"2026-01",ryczaltRate:"12",vatPayer:true,settlement:"monthly",
  priorYearRevenueMinor:"0",openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor:"0",
@@ -49,19 +50,83 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   expect(result.missing).toEqual([]);
   expect(result.vatPayablePln).toBe("2150");
  });
- it("uses only the final corrected amount in PIT and VAT, not original plus a separate invoice",()=>{
+ it("automatically uses same-period correction and ignores stale monetary overrides",()=>{
   const correction:KsefInvoice={...invoice("2026-01"),ksefId:"CORR-01",kind:"correction",
-   correctionOf:"ID-2026-01",correctionAmountMode:"delta",issueDate:"2026-02-15",
+   correctionOf:"ID-2026-01",correctionAmountMode:"delta",issueDate:"2026-01-15",
    netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
   const updatedLedger={...ledger,invoices:[...ledger.invoices,correction]};
-  const stale=estimateCompleteTaxes(updatedLedger,[cfg],"2026-01",{"2026-01":facts["2026-01"]},reviews);
-  expect(stale.missing[0]).toContain("Zatwierdź");
-  const reviewed={...reviews,["ID-2026-01"]:{...reviews["ID-2026-01"]!,approvedThroughKsefId:"CORR-01"}};
+  const automatic=estimateCompleteTaxes(updatedLedger,[cfg],"2026-01",facts);
+  const reviewed={...reviews,["ID-2026-01"]:{...reviews["ID-2026-01"]!,approvedThroughKsefId:"ID-2026-01",
+    bookedNetPlnMinor:"8888888",bookedVatPlnMinor:"9999999"}};
   const revised=estimateCompleteTaxes(updatedLedger,[cfg],
     "2026-01",{"2026-01":facts["2026-01"]},reviewed);
   expect(revised.missing).toEqual([]);
   expect(revised.pitPayablePln).toBe("960");
   expect(revised.vatPayablePln).toBe("1840");
+  expect(revised).toEqual(automatic);
+ });
+ it("uses independently determined PIT and VAT periods even when the UI combines documents",()=>{
+  const correction:KsefInvoice={...invoice("2026-02"),ksefId:"BACK-DATED-VAT",kind:"correction",
+   correctionOf:"ID-2026-01",correctionAmountMode:"delta",correctionTiming:"1",
+   netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
+  const updated={...ledger,invoices:[...ledger.invoices,correction]};
+  const provisional=estimateCompleteTaxes(updated,[cfg],"2026-02",facts);
+  expect(provisional.provisional).toEqual([expect.stringContaining("BACK-DATED-VAT")]);
+  const booked = {...reviews,[correction.ksefId]:{
+    ksefId: correction.ksefId, direction:"issued" as const, accountingMonth:"2026-02",
+  }};
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-01",facts,booked)).toMatchObject({
+    missing:[], pitPayablePln:"1200", vatPayablePln:"1840",
+  });
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-02",facts,booked)).toMatchObject({
+    missing:[], pitPayablePln:"960", vatPayablePln:"2300",
+  });
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-02",facts,booked).provisional).toBeUndefined();
+ });
+ it("uses a verified date-only correction to move the original's booking",()=>{
+  const correction: KsefInvoice = {...invoice("2026-02"), ksefId:"DATE-ONLY", kind:"correction",
+    correctionOf:"ID-2026-01", correctionAmountMode:"delta", correctedSaleDate:"2026-02-01",
+    netMinor:"0", vatMinor:"0", grossMinor:"0"};
+  const updated = {...ledger, invoices:[...ledger.invoices,correction]};
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-01",facts)).toMatchObject({ missing:[],pitPayablePln:"0",vatPayablePln:"0" });
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-02",facts)).toMatchObject({ missing:[],pitPayablePln:"2400",vatPayablePln:"4600" });
+ });
+ it("reports a changed paid-month liability from the same estimates the UI uses",()=>{
+  const derive = (value: ReturnType<typeof estimateCompleteTaxes>) => ({
+    pit:(BigInt(value.pitPayablePln!) * 100n).toString(),
+    vat:(BigInt(value.vatPayablePln!) * 100n).toString(),zus:value.zusPayableMinor!,
+  });
+  const marked = derive(estimateCompleteTaxes(ledger,[cfg],"2026-01",facts));
+  const correction: KsefInvoice = {...invoice("2026-01"), ksefId:"PAID-CHANGE",kind:"correction",
+    correctionOf:"ID-2026-01",correctionAmountMode:"delta",issueDate:"2026-01-20",
+    netMinor:"-100000",vatMinor:"-23000",grossMinor:"-123000"};
+  const changed = derive(estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},[cfg],"2026-01",facts));
+  expect(paymentDifferences(marked,changed)).toEqual([{key:"pit",minor:"-12000"},{key:"vat",minor:"-23000"}]);
+ });
+ it("recalculates corrected purchase VAT with the original supplier rule instead of an old fixed deduction",()=>{
+  const original: KsefInvoice = {...invoice("2026-01"),ksefId:"VEHICLE-COST",direction:"received",sellerNip:"2222222222"};
+  const correction: KsefInvoice = {...original,ksefId:"VEHICLE-KOR",kind:"correction", correctionOf:original.ksefId,
+    correctionAmountMode:"delta",issueDate:"2026-01-14",netMinor:"-200000",vatMinor:"-46000",grossMinor:"-246000"};
+  const updated={...ledger,invoices:[...ledger.invoices,original,correction]};
+  const stale = {[original.ksefId]:{ksefId:original.ksefId,direction:"received" as const,
+    accountingMonth:"2026-01",deductibleVatMinor:"230000"}};
+  const rules={"2222222222":{supplierNip:"2222222222",supplierName:"Synthetic",category:"vehicle" as const}};
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-01",facts,stale,rules)).toMatchObject({missing:[],vatPayablePln:"1380"});
+ });
+ it("requires an independent verified PLN conversion for a foreign-currency delta",()=>{
+  const original = {...invoice("2026-01"), currency:"EUR", vatPlnMinor:"920000"};
+  const correction: KsefInvoice = {...original, ksefId:"EUR-DELTA", issueDate:"2026-01-15",
+    kind:"correction", correctionOf:original.ksefId, correctionAmountMode:"delta",
+    netMinor:"-100000", vatMinor:"-23000", grossMinor:"-123000", vatPlnMinor:"-92000"};
+  const updated={...ledger,invoices:[original,correction]};
+  const booked: Record<string,InvoiceReview> = {[original.ksefId]:{...reviews[original.ksefId]!,
+    sourceAmounts:true,bookedNetPlnMinor:"4000000",bookedVatPlnMinor:"920000"}};
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-01",facts,booked).missing[0]).toContain("EUR-DELTA");
+  booked[correction.ksefId] = {ksefId:correction.ksefId,direction:"issued",sourceAmounts:true,
+    accountingMonth:"2026-01",bookedNetPlnMinor:"-400000",bookedVatPlnMinor:"-92000"};
+  expect(estimateCompleteTaxes(updated,[cfg],"2026-01",facts,booked)).toMatchObject({
+    missing:[],pitPayablePln:"4320",vatPayablePln:"8280",
+  });
  });
  it("blocks tax computation when a correction cannot be matched to the original",()=>{
   const correction:KsefInvoice={...invoice("2026-01"),ksefId:"ORPHAN",kind:"correction",
@@ -70,6 +135,11 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
     "2026-01",{"2026-01":facts["2026-01"]},reviews);
   expect(revised.pitPayablePln).toBeUndefined();
   expect(revised.missing[0]).toContain("ORPHAN");
+ });
+ it("keeps an earlier month available when the earliest possible impact is later",()=>{
+  const correction: KsefInvoice = {...invoice("2026-09"), ksefId:"LATER-ORPHAN", kind:"correction",
+    correctionOf:"MISSING", correctedIssueDate:"2026-07-02", correctionAmountMode:"delta"};
+  expect(estimateCompleteTaxes({...ledger,invoices:[...ledger.invoices,correction]},[cfg],"2026-02",facts).missing).toEqual([]);
  });
  it("uses legacy January settings without new ZUS flags and does not ask to configure again",()=>{
   const legacy:TaxSettings={...cfg};
