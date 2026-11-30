@@ -20,6 +20,18 @@ export type CompleteTaxEstimate = {
   vatPayablePln?: string;
   vatCarryForwardPln?: string;
   zusPayableMinor?: string;
+  breakdown?: {
+    ksefRevenueMinor: string;
+    recognizedRevenueMinor: string;
+    ytdRevenueMinor: string;
+    ytdPaidSocialMinor: string;
+    zusRevenueBaseMinor: string;
+    healthBand: "LOW" | "MEDIUM" | "HIGH";
+    healthDueMinor: string;
+    healthPaidMinor: string;
+    healthDeductionMinor: string;
+    taxableBasePln: string;
+  };
 };
 const YYYYMM = /^\d{4}-(0[1-9]|1[0-2])$/;
 const amount = (v: string): bigint => BigInt(v);
@@ -52,6 +64,8 @@ export function estimateCompleteTaxes(
   const entries = ksefTaxEntries(ledger, target, reviews, supplierVatRules, correctionLinks);
   if (entries.missing.length) return { missing: entries.missing };
   const assumptions: string[] = [];
+  const provisional = [...entries.provisional];
+  let breakdown: CompleteTaxEstimate["breakdown"];
   const today = new Date();
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2, "0")}`;
   const opening = settingsForMonth(settingsHistory, "2026-01");
@@ -85,7 +99,24 @@ export function estimateCompleteTaxes(
       break;
     }
     const booking = entries.months.get(month);
-    const netRevenue = (booking?.revenue ?? 0n) - revenueReductionCarry;
+    const facts = factsByMonth[month];
+    if (facts && facts.month !== month) {
+      missing.push("Dane rozliczenia nie odpowiadają miesiącowi " + month);
+      break;
+    }
+    const ksefRevenue = booking?.revenue ?? 0n;
+    let bookedRevenue = ksefRevenue;
+    if (facts?.confirmedRevenueMinor !== undefined) {
+      const confirmed = amount(facts.confirmedRevenueMinor);
+      if (confirmed < ksefRevenue) {
+        provisional.push("Potwierdzony przychód w " + month + " jest niższy niż KSeF. Sprawdź dane miesiąca.");
+      } else {
+        bookedRevenue = confirmed;
+        if (confirmed !== ksefRevenue)
+          assumptions.push("Przychód w " + month + " uzupełniono do potwierdzonej kwoty z ewidencji; VAT nadal wyłącznie z KSeF.");
+      }
+    }
+    const netRevenue = bookedRevenue - revenueReductionCarry;
     // A reduction exceeding this month's revenue is used against following
     // periods. The existing PIT/ZUS engine receives only recognized revenue.
     const revenue = netRevenue > 0n ? netRevenue : 0n;
@@ -96,11 +127,6 @@ export function estimateCompleteTaxes(
       ytdPaidSocial = 0n;
     }
     ytdRevenue += revenue;
-    const facts = factsByMonth[month];
-    if (facts && facts.month !== month) {
-      missing.push("Dane rozliczenia nie odpowiadają miesiącowi " + month);
-      break;
-    }
     const zusBase = {
       jdgActive: settings.jdgActive,
       qualifyingUop: settings.qualifyingUop,
@@ -129,9 +155,8 @@ export function estimateCompleteTaxes(
       ? amount(facts.paidZusSocialMinor)
       : expectedZus.deductibleSocialMinor;
     ytdPaidSocial += socialPaid;
-    const band = healthBand(
-      ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n,
-    );
+    const zusRevenueBase = ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n;
+    const band = healthBand(zusRevenueBase);
     const healthPaid = facts
       ? amount(facts.paidZusHealthMinor)
       : calculateZus({ ...zusBase, explicitHealthBand: band }).healthMinor;
@@ -156,6 +181,18 @@ export function estimateCompleteTaxes(
       },
       deductionCarryForward: deductionCarryMinor,
     });
+    breakdown = {
+      ksefRevenueMinor: ksefRevenue.toString(),
+      recognizedRevenueMinor: revenue.toString(),
+      ytdRevenueMinor: ytdRevenue.toString(),
+      ytdPaidSocialMinor: ytdPaidSocial.toString(),
+      zusRevenueBaseMinor: zusRevenueBase.toString(),
+      healthBand: band,
+      healthDueMinor: result.zus.healthMinor.toString(),
+      healthPaidMinor: healthPaid.toString(),
+      healthDeductionMinor: result.pit.healthDeductionMinor.toString(),
+      taxableBasePln: result.pit.taxableBasePln.toString(),
+    };
     vatCreditPln = result.vat.carryForward;
     deductionCarryMinor = result.pit.deductionsCarryForwardMinor;
   }
@@ -167,7 +204,8 @@ export function estimateCompleteTaxes(
   return {
     missing: [],
     assumptions,
-    ...(entries.provisional.length ? { provisional: entries.provisional } : {}),
+    ...(provisional.length ? { provisional } : {}),
+    ...(breakdown ? { breakdown } : {}),
     pitPayablePln: result.pitPayablePln.toString(),
     vatPayablePln: result.vatPayablePln.toString(),
     vatCarryForwardPln: result.vat.carryForward.toString(),
