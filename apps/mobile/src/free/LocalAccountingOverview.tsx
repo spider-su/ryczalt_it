@@ -863,7 +863,12 @@ export function LocalAccountingOverview({
                             <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor, "zł")}</Text>
-                            <Text style={styles.muted}>Przychód dla progu ZUS: {money(estimate.breakdown.zusRevenueBaseMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Przychód bieżącego roku po składkach (informacyjnie): {money(estimate.breakdown.zusRevenueBaseMinor, "zł")}</Text>
+                            <Text style={styles.muted}>
+                              Podstawa wyboru progu: {estimate.breakdown.healthBandSource === "priorYear"
+                                ? "poprzedni rok — " + money(estimate.breakdown.priorYearRevenueMinor, "zł")
+                                : "domyślny szacunek powyżej 300 000 zł (brak danych poprzedniego roku)"}
+                            </Text>
                             <Text style={styles.muted}>Próg ZUS: {estimate.breakdown.healthBand === "HIGH" ? "powyżej 300 000 zł" : estimate.breakdown.healthBand === "MEDIUM" ? "60 000–300 000 zł" : "do 60 000 zł"}</Text>
                             <Text style={styles.muted}>Składka zdrowotna należna: {money(estimate.breakdown.healthDueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składka zdrowotna zapłacona / przyjęta: {money(estimate.breakdown.healthPaidMinor, "zł")}</Text>
