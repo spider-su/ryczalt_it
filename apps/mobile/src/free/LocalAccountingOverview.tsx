@@ -859,15 +859,15 @@ export function LocalAccountingOverview({
                         </Text>
                         {estimate.breakdown ? (
                           <>
-                            <Text style={styles.muted}>Przychód KSeF: {money(estimate.breakdown.ksefRevenueMinor)} zł</Text>
-                            <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor)} zł</Text>
-                            <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor)} zł</Text>
-                            <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor)} zł</Text>
-                            <Text style={styles.muted}>Przychód dla progu ZUS: {money(estimate.breakdown.zusRevenueBaseMinor)} zł</Text>
+                            <Text style={styles.muted}>Przychód KSeF: {money(estimate.breakdown.ksefRevenueMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Przychód dla progu ZUS: {money(estimate.breakdown.zusRevenueBaseMinor, "zł")}</Text>
                             <Text style={styles.muted}>Próg ZUS: {estimate.breakdown.healthBand === "HIGH" ? "powyżej 300 000 zł" : estimate.breakdown.healthBand === "MEDIUM" ? "60 000–300 000 zł" : "do 60 000 zł"}</Text>
-                            <Text style={styles.muted}>Składka zdrowotna należna: {money(estimate.breakdown.healthDueMinor)} zł</Text>
-                            <Text style={styles.muted}>Składka zdrowotna zapłacona / przyjęta: {money(estimate.breakdown.healthPaidMinor)} zł</Text>
-                            <Text style={styles.muted}>Odliczenie zdrowotne PIT: {money(estimate.breakdown.healthDeductionMinor)} zł</Text>
+                            <Text style={styles.muted}>Składka zdrowotna należna: {money(estimate.breakdown.healthDueMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Składka zdrowotna zapłacona / przyjęta: {money(estimate.breakdown.healthPaidMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Odliczenie zdrowotne PIT: {money(estimate.breakdown.healthDeductionMinor, "zł")}</Text>
                             <Text style={styles.muted}>Podstawa PIT: {estimate.breakdown.taxableBasePln} zł</Text>
                           </>
                         ) : null}
