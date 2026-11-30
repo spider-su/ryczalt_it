@@ -66,7 +66,10 @@ describe("local JSON invoice persistence", () => {
     const { readInvoiceLedger: reopen } = await import("./jsonInvoiceLedger");
     const reopened = await reopen(nip);
     const result = estimateCompleteTaxes(saved,[config],"2026-11",facts);
-    expect(result).toMatchObject({ missing:[], pitPayablePln:"1200",vatPayablePln:"2300",zusPayableMinor:"228664" });
+    // No prior-year revenue: default to the high health band (1495.04 PLN)
+    // plus JDG social contributions (1788.29 PLN). Explicit paid facts remain zero.
+    expect(result).toMatchObject({ missing:[], pitPayablePln:"1200",vatPayablePln:"2300",zusPayableMinor:"328333",
+      breakdown:{healthBand:"HIGH",healthBandSource:"defaultHigh",healthDueMinor:"149504",healthPaidMinor:"0"} });
     expect(result.provisional).toBeUndefined();
     expect(estimateCompleteTaxes(reopened,[config],"2026-11",facts)).toEqual(result);
     expect(reopened.invoices).toHaveLength(3);
