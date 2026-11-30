@@ -8,7 +8,7 @@ import type { InvoiceReview } from "./monthlyInvoiceReview";
 import { paymentDifferences } from "./monthlyPaymentStatus";
 const nip="8133703437";
 const cfg:TaxSettings={effectiveFrom:"2026-01",ryczaltRate:"12",vatPayer:true,settlement:"monthly",
- priorYearRevenueMinor:"0",openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor:"0",
+ priorYearRevenueMinor:"1000000",openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor:"0",
  jdgActive:true,qualifyingUop:false,voluntarySickness:false};
 const invoice=(month:string):KsefInvoice=>({ksefId:"ID-"+month,taxpayerNip:nip,
  direction:"issued",kind:"standard",issueDate:month+"-01",currency:"PLN",
@@ -199,4 +199,70 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
     expect(result.missing[0]).toContain("zapłacone składki");
   } finally { vi.useRealTimers(); }
  });
+});
+
+describe("reconcile KSeF-only history with verified revenue", () => {
+  const uop = {...cfg, qualifyingUop:true, priorYearRevenueMinor:"10000000"};
+  const highUop = {...uop, priorYearRevenueMinor:"50000000"};
+  const months = Array.from({length:11}, (_,i) => "2026-" + String(i+1).padStart(2,"0"));
+  const coverage = Object.fromEntries(months.map(m => [m, "2026-11-30T12:00:00Z"]));
+  const sale = (month:string, net:bigint):KsefInvoice => ({
+    ...invoice(month), netMinor:net.toString(), vatMinor:(net*23n/100n).toString(),
+    grossMinor:(net*123n/100n).toString(),
+  });
+  const historical:InvoiceLedger = {taxpayerNip:nip, synchronizedMonths:coverage,
+    invoices:[sale("2026-07",4900000n),sale("2026-08",5900000n),sale("2026-09",2750000n),
+      sale("2026-10",2750000n),sale("2026-11",2625000n),
+      {...invoice("2026-10"),ksefId:"PUR-OCT",direction:"received",vatMinor:"25300"}]};
+  const paid = (month:string, confirmedRevenueMinor?:string, paidZusHealthMinor="149504") => ({
+    month, openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor,
+    ...(confirmedRevenueMinor === undefined ? {} : {confirmedRevenueMinor}),
+  });
+  it("uses verified total revenue rather than adding it to KSeF, crosses the threshold and preserves VAT",()=>{
+    const known = Object.fromEntries(months.map(m => [m, paid(m, undefined,"83058")]));
+    const before = estimateCompleteTaxes(historical,[uop],"2026-10",known);
+    expect(before).toMatchObject({pitPayablePln:"3250",vatPayablePln:"6072",zusPayableMinor:"83058"});
+    const reconciled = {...known, ...Object.fromEntries(months.slice(0,6).map(m => [m,paid(m,"6200000")])),
+      "2026-07":paid("2026-07","4900000"), "2026-10":paid("2026-10","2750000")};
+    const result = estimateCompleteTaxes(historical,[highUop,{...highUop,effectiveFrom:"2026-08"}],"2026-10",reconciled);
+    expect(result).toMatchObject({missing:[],pitPayablePln:"3210",vatPayablePln:"6072",zusPayableMinor:"149504",
+      breakdown:{ksefRevenueMinor:"2750000",recognizedRevenueMinor:"2750000",ytdRevenueMinor:"53500000",
+        healthBand:"HIGH",healthPaidMinor:"149504",healthDeductionMinor:"74752"}});
+    expect(estimateCompleteTaxes(historical,[highUop],"2026-11",{...reconciled,"2026-11":paid("2026-11")})).
+      toMatchObject({pitPayablePln:"3060",zusPayableMinor:"149504"});
+  });
+  it("does not suppress newer KSeF revenue when a confirmed total is stale",()=>{
+    const result=estimateCompleteTaxes(historical,[uop],"2026-10",
+      {...Object.fromEntries(months.map(m=>[m,paid(m,undefined,"83058")])),
+       "2026-10":paid("2026-10","1000000")});
+    expect(result.breakdown?.recognizedRevenueMinor).toBe("2750000");
+    expect(result.provisional).toEqual([expect.stringContaining("2026-10")]);
+    expect(result.vatPayablePln).toBe("6072");
+  });
+});
+
+describe("standalone prior-year ZUS estimate", () => {
+  it.each([
+    ["0", "149504", "defaultHigh"],
+    ["50000000", "149504", "priorYear"],
+    ["30000000", "83058", "priorYear"],
+    ["6000001", "83058", "priorYear"],
+    ["6000000", "49835", "priorYear"],
+  ])("prior year %s selects monthly health %s without using incomplete YTD", (prior, expected, source) => {
+    const result = estimateCompleteTaxes(ledger, [{...cfg, qualifyingUop:true, priorYearRevenueMinor:prior}],
+      "2026-02", facts);
+    expect(result).toMatchObject({missing:[], zusPayableMinor:expected, vatPayablePln:"2300",
+      breakdown:{healthBandSource:source, healthDueMinor:expected, healthPaidMinor:"0"}});
+  });
+  it("uses the high-band estimate for historical inferred payments and preserves explicit paid amounts", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+      const settings = {...cfg, qualifyingUop:true, priorYearRevenueMinor:"50000000"};
+      const estimated = estimateCompleteTaxes(ledger,[settings],"2026-02",{});
+      expect(estimated).toMatchObject({zusPayableMinor:"149504",breakdown:{healthPaidMinor:"149504",healthDeductionMinor:"74752"}});
+      const actual = estimateCompleteTaxes(ledger,[settings],"2026-02",facts);
+      expect(actual).toMatchObject({zusPayableMinor:"149504",breakdown:{healthPaidMinor:"0",healthDeductionMinor:"0"}});
+    } finally { vi.useRealTimers(); }
+  });
 });

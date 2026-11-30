@@ -6,6 +6,8 @@ export type MonthlyTaxFacts = {
   openingVatMinor: string;
   paidZusSocialMinor: string;
   paidZusHealthMinor: string;
+  /** Optional verified total 12% revenue for this month, including KSeF. Not an invoice. */
+  confirmedRevenueMinor?: string;
 };
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const AMOUNT = /^\d+$/;
@@ -17,7 +19,8 @@ function path(nip: string, month: string): string {
 }
 function validate(value: MonthlyTaxFacts, month: string): void {
   if (value.month !== month || !AMOUNT.test(value.openingVatMinor) ||
-      !AMOUNT.test(value.paidZusSocialMinor) || !AMOUNT.test(value.paidZusHealthMinor))
+      !AMOUNT.test(value.paidZusSocialMinor) || !AMOUNT.test(value.paidZusHealthMinor) ||
+      (value.confirmedRevenueMinor !== undefined && !AMOUNT.test(value.confirmedRevenueMinor)))
     throw new Error("Invalid monthly accounting facts");
 }
 /** Month-specific evidence: no implicit inheritance from previous periods. */
