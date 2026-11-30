@@ -26,6 +26,8 @@ export type CompleteTaxEstimate = {
     ytdRevenueMinor: string;
     ytdPaidSocialMinor: string;
     zusRevenueBaseMinor: string;
+    healthBandSource: "priorYear" | "defaultHigh";
+    priorYearRevenueMinor: string;
     healthBand: "LOW" | "MEDIUM" | "HIGH";
     healthDueMinor: string;
     healthPaidMinor: string;
@@ -144,19 +146,20 @@ export function estimateCompleteTaxes(
       );
       break;
     }
-    const preliminaryBand = healthBand(
-      ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n,
-    );
+    // Standalone estimate uses the simplified prior-year method, not partial KSeF YTD.
+    // Legacy zero means no usable prior-year figure was supplied.
+    const priorYearRevenue = amount(settings.priorYearRevenueMinor || "0");
+    const band = priorYearRevenue > 0n ? healthBand(priorYearRevenue) : "HIGH";
+    const healthBandSource = priorYearRevenue > 0n ? "priorYear" : "defaultHigh";
     const expectedZus = calculateZus({
       ...zusBase,
-      explicitHealthBand: preliminaryBand,
+      explicitHealthBand: band,
     });
     const socialPaid = facts
       ? amount(facts.paidZusSocialMinor)
       : expectedZus.deductibleSocialMinor;
     ytdPaidSocial += socialPaid;
     const zusRevenueBase = ytdRevenue > ytdPaidSocial ? ytdRevenue - ytdPaidSocial : 0n;
-    const band = healthBand(zusRevenueBase);
     const healthPaid = facts
       ? amount(facts.paidZusHealthMinor)
       : calculateZus({ ...zusBase, explicitHealthBand: band }).healthMinor;
@@ -188,6 +191,8 @@ export function estimateCompleteTaxes(
       ytdPaidSocialMinor: ytdPaidSocial.toString(),
       zusRevenueBaseMinor: zusRevenueBase.toString(),
       healthBand: band,
+      healthBandSource,
+      priorYearRevenueMinor: priorYearRevenue.toString(),
       healthDueMinor: result.zus.healthMinor.toString(),
       healthPaidMinor: healthPaid.toString(),
       healthDeductionMinor: result.pit.healthDeductionMinor.toString(),
