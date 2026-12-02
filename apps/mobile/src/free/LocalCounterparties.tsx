@@ -64,6 +64,10 @@ export function LocalCounterparties({
     totals.length
       ? totals.map(total => formatMinorUnits(kind === "gross" ? total.grossMinor : total.netMinor, total.currency)).join(" · ")
       : "—";
+  const displayAverage = (totals: ReturnType<typeof counterpartyCurrencyTotals>) =>
+    totals.length
+      ? totals.map(total => formatMinorUnits(total.averageGrossMinor, total.currency)).join(" · ")
+      : "—";
   const invoice = party?.invoices.find((item) => item.ksefId === document);
 
   useEffect(() => {
@@ -165,6 +169,7 @@ export function LocalCounterparties({
             </Text>
             <Text style={styles.amount}>{displayTotals(selectedTotals)}</Text>
             <Text style={styles.muted}>Suma netto: {displayTotals(selectedTotals, "net")}</Text>
+            <Text style={styles.muted}>Średnia faktura brutto: {displayAverage(selectedTotals)}</Text>
             <Text style={styles.muted}>
               {party.invoices.length} faktur · zapisane dokumenty KSeF, bez nierozstrzygniętych korekt
             </Text>
@@ -207,6 +212,7 @@ export function LocalCounterparties({
           {direction === "issued" ? "Łącznie wystawiono" : "Łącznie otrzymano"} · brutto po korektach
         </Text>
         <Text style={styles.amount}>{displayTotals(totalForVisibleParties)}</Text>
+        <Text style={styles.muted}>Średnia faktura brutto: {displayAverage(totalForVisibleParties)}</Text>
         <Text style={styles.muted}>
           {direction === "issued" ? "Rozpoznani klienci" : "Rozpoznani dostawcy"} · bez faktur nieprzypisanych i niekompletnych
         </Text>
@@ -290,7 +296,7 @@ export function LocalCounterparties({
               direction === "issued" ? "person-outline" : "business-outline"
             }
             title={item.name ?? item.nip ?? "Kontrahent"}
-            subtitle={`${item.nip ? `NIP ${item.nip}` : "Brak NIP"} · Faktury: ${item.invoices.length} · Brutto: ${displayTotals(counterpartyCurrencyTotals(item.invoices))}`}
+            subtitle={`${item.nip ? `NIP ${item.nip}` : "Brak NIP"} · Faktury: ${item.invoices.length} · Brutto: ${displayTotals(counterpartyCurrencyTotals(item.invoices))} · Średnia: ${displayAverage(counterpartyCurrencyTotals(item.invoices))}`}
             onPress={() => {
               setSelected(item.id);
               setDocument(null);
