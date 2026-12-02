@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ correctionLinks: vi.fn(), saveCorrectionLink: vi.fn(), invalidate: vi.fn(), list: vi.fn(), download: vi.fn(), write: vi.fn(), company: vi.fn(), credential: vi.fn(), auth: vi.fn(), read: vi.fn(), parse: vi.fn() }));
+const mocks = vi.hoisted(() => ({ correctionLinks: vi.fn(), saveCorrectionLink: vi.fn(), invalidate: vi.fn(), list: vi.fn(), download: vi.fn(), write: vi.fn(), company: vi.fn(), credential: vi.fn(), auth: vi.fn(), read: vi.fn(), parse: vi.fn(), preview: vi.fn(), savePreview: vi.fn(), removePreview: vi.fn() }));
 vi.mock("./correctionLinks", () => ({ loadCorrectionLinks: mocks.correctionLinks, saveCorrectionLink: mocks.saveCorrectionLink }));
 vi.mock("./ksefAuth", () => ({ KsefAuthClient: class { authenticate = mocks.auth; } }));
 vi.mock("./ksefNativeEncryption", () => ({ KsefAndroidEncryptor: class {} }));
 vi.mock("./ksefCredentials", () => ({ getKsefTokenForAuthentication: mocks.credential }));
 vi.mock("./ksefInvoiceReader", () => ({ KsefInvoiceReader: class { list = mocks.list; downloadXml = mocks.download; } }));
 vi.mock("./parseMinimalFa3", () => ({ parseMinimalFa3: mocks.parse }));
+vi.mock("./incompleteKsefInvoices", () => ({ parseIncompleteKsefInvoice: mocks.preview, saveIncompleteKsefInvoice: mocks.savePreview, removeIncompleteKsefInvoice: mocks.removePreview }));
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: mocks.read, persistInvoiceLedger: mocks.write, invalidateInvoiceMonth: mocks.invalidate }));
 vi.mock("./localCompany", () => ({ loadCompany: mocks.company }));
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
@@ -13,7 +14,7 @@ import type { KsefInvoice } from "./invoiceLedger";
 import { projectEffectiveInvoices } from "./effectiveInvoices";
 const nip = "8133703437";
 const ledger = { taxpayerNip: nip, invoices: [] };
-beforeEach(() => { vi.resetAllMocks(); mocks.correctionLinks.mockResolvedValue({}); mocks.saveCorrectionLink.mockResolvedValue(undefined); mocks.credential.mockResolvedValue("token"); mocks.auth.mockResolvedValue({accessToken:"access"}); mocks.read.mockResolvedValue(ledger); mocks.company.mockResolvedValue({nip}); mocks.list.mockResolvedValue({invoices:[],hasMore:false}); mocks.write.mockResolvedValue(undefined); });
+beforeEach(() => { vi.resetAllMocks(); mocks.correctionLinks.mockResolvedValue({}); mocks.saveCorrectionLink.mockResolvedValue(undefined); mocks.credential.mockResolvedValue("token"); mocks.auth.mockResolvedValue({accessToken:"access"}); mocks.read.mockResolvedValue(ledger); mocks.company.mockResolvedValue({nip}); mocks.list.mockResolvedValue({invoices:[],hasMore:false}); mocks.write.mockResolvedValue(undefined); mocks.savePreview.mockResolvedValue(undefined); mocks.removePreview.mockResolvedValue(undefined); });
 describe("KSeF synchronization commit", () => {
   const old: KsefInvoice = { taxpayerNip: nip, source: "ksef", ksefId: "LEGACY-SALE", direction: "issued",
     kind: "standard", issueDate: "2026-11-10", currency: "PLN", grossMinor: "12300", netMinor: "10000",
@@ -62,7 +63,11 @@ describe("KSeF synchronization commit", () => {
     mocks.download.mockResolvedValue("<xml/>");
     mocks.parse.mockReturnValueOnce({ksefId:good.ksefNumber,taxpayerNip:nip,direction:"issued",kind:"standard",issueDate:"2026-09-01",currency:"PLN",grossMinor:"12300",netMinor:"10000",vatMinor:"2300",classification:"unclassified",source:"ksef"})
       .mockImplementationOnce(() => { throw new Error("Unsupported invoice type"); });
+    mocks.preview.mockReturnValue({ksefId:bad.ksefNumber,direction:"issued",reason:"Unsupported invoice type",issueDate:"2026-09-01",grossMinor:"10000"});
     await expect(synchronizeKsefMonth(nip,"2026-09")).rejects.toThrow("Parsowanie XML: Unsupported invoice type");
+    expect(mocks.preview).toHaveBeenCalledWith("<xml/>", bad.ksefNumber, nip, "issued", "Unsupported invoice type");
+    expect(mocks.savePreview).toHaveBeenCalledWith(nip, "2026-09", expect.objectContaining({ksefId:bad.ksefNumber, grossMinor:"10000"}));
+    expect(mocks.removePreview).toHaveBeenCalledWith(nip, "2026-09", good.ksefNumber);
     expect(mocks.write).toHaveBeenCalledTimes(1);
     expect(mocks.invalidate).toHaveBeenCalledWith(nip, "2026-09");
     expect(mocks.write.mock.calls[0]?.[0].invoices).toHaveLength(1);

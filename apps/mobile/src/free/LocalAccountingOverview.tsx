@@ -3,7 +3,9 @@ import { loadSupplierVatRules } from "./supplierVatStorage";
 import type { SupplierVatRules } from "./purchaseVatRules";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
+import { readIncompleteKsefInvoices, type IncompleteKsefInvoice } from "./incompleteKsefInvoices";
 import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import {
@@ -170,6 +172,9 @@ export function LocalAccountingOverview({
   const [syncing, setSyncing] = useState(false);
   const syncInProgress = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState<IncompleteKsefInvoice[]>([]);
+  const [expandedIncomplete, setExpandedIncomplete] = useState<string | null>(null);
+  const [copiedIncomplete, setCopiedIncomplete] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState<string | null>(null);
   const [direction, setDirection] = useState<"all" | "issued" | "received">(
     "all",
@@ -180,6 +185,7 @@ export function LocalAccountingOverview({
     setLoadedNip(null);
     setLedger({ taxpayerNip: nip, invoices: [] });
     setCorrectionLinks({});
+    setIncomplete([]);
     setLoadError(null);
     void Promise.all([readInvoiceLedger(nip), loadCorrectionLinks(nip)])
       .then(([saved, links]) => {
@@ -228,6 +234,14 @@ export function LocalAccountingOverview({
       live = false;
     };
   }, [nip, month, latestMonth, factsRevision]);
+  useEffect(() => {
+    let live = true;
+    void readIncompleteKsefInvoices(nip, month)
+      .then(rows => { if (live) setIncomplete(rows); })
+      .catch(() => { if (live) setIncomplete([]); });
+    return () => { live = false; };
+  }, [nip, month]);
+
   async function sync(selectedMonthOnly = false) {
     if (syncInProgress.current) return;
     syncInProgress.current = true;
@@ -248,6 +262,7 @@ export function LocalAccountingOverview({
       ]);
       setLedger(saved);
       setCorrectionLinks(links);
+      setIncomplete(await readIncompleteKsefInvoices(nip, month));
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       try {
@@ -257,6 +272,7 @@ export function LocalAccountingOverview({
         ]);
         setLedger(saved);
         setCorrectionLinks(links);
+        setIncomplete(await readIncompleteKsefInvoices(nip, month));
         setSyncError(
           `Nie ukończono synchronizacji: ${message}. Zapisane faktury pozostają dostępne.`,
         );
@@ -633,6 +649,45 @@ export function LocalAccountingOverview({
                       Zapisane · sprzedaż {summary.issuedCount} · zakupy{" "}
                       {summary.receivedCount}
                     </Text>
+                    {incomplete.length > 0 ? (
+                      <Text accessibilityRole="alert" style={styles.review}>
+                        Faktury wymagające ręcznej weryfikacji: {incomplete.length}. Nie są uwzględnione w podatkach.
+                      </Text>
+                    ) : null}
+                    {incomplete.filter(item => direction === "all" || direction === item.direction).map(item => (
+                      <View key={item.ksefId} style={styles.card}>
+                        <Text style={styles.review}>Wymaga weryfikacji — poza obliczeniami podatków</Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Sprawdź problematyczną fakturę ${item.invoiceNumber ?? item.ksefId}`}
+                          accessibilityState={{ expanded: expandedIncomplete === item.ksefId }}
+                          onPress={() => setExpandedIncomplete(current => current === item.ksefId ? null : item.ksefId)}
+                        >
+                          <Text style={styles.title}>{item.invoiceNumber ?? "Numer faktury nieznany"}</Text>
+                          <Text style={styles.muted}>KSeF: {item.ksefId}</Text>
+                          <Text style={styles.error}>Problem: {item.reason}</Text>
+                          <Text style={styles.muted}>{expandedIncomplete === item.ksefId ? "Ukryj szczegóły" : "Pokaż szczegóły do ręcznej weryfikacji"}</Text>
+                        </Pressable>
+                        {expandedIncomplete === item.ksefId ? (
+                          <View>
+                            <Text style={styles.muted}>Typ: {item.kind ?? "nieustalony"} · {item.direction === "issued" ? "sprzedaż" : "zakup"}</Text>
+                            <Text style={styles.muted}>Data: {item.issueDate ?? "nieustalona"}</Text>
+                            <Text style={styles.muted}>Sprzedawca: {item.sellerName ?? "nieustalony"}</Text>
+                            <Text style={styles.muted}>Waluta: {item.currency ?? "nieustalona"}</Text>
+                            <Text style={styles.muted}>Netto: {item.netMinor !== undefined ? money(item.netMinor, item.currency ?? "zł") : "nieustalone"}</Text>
+                            <Text style={styles.muted}>VAT: {item.vatMinor !== undefined ? money(item.vatMinor, item.currency ?? "zł") : "nieustalony"}</Text>
+                            <Text style={styles.muted}>Brutto: {item.grossMinor !== undefined ? money(item.grossMinor, item.currency ?? "zł") : "nieustalone"}</Text>
+                            <Button
+                              label={copiedIncomplete === item.ksefId ? "Skopiowano numer KSeF" : "Kopiuj numer KSeF"}
+                              onPress={() => {
+                                void Clipboard.setStringAsync(item.ksefId).then(() => setCopiedIncomplete(item.ksefId));
+                              }}
+                            />
+                            <Text style={styles.muted}>Znajdź dokument po numerze KSeF i porównaj z oryginałem. Ponowna synchronizacja spróbuje odzyskać brakujące dane.</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ))}
                     {projection.unresolved.map((issue) => (
                       <Text
                         accessibilityRole="alert"
@@ -642,7 +697,7 @@ export function LocalAccountingOverview({
                         Korekta {issue.ksefId}: {issue.reason}
                       </Text>
                     ))}
-                    {visible.length === 0 ? (
+                    {visible.length === 0 && incomplete.length === 0 ? (
                       <Text style={styles.muted}>
                         {syncedAt
                           ? "Brak faktur dla wybranego filtra."

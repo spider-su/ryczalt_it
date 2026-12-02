@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("expo-file-system/legacy", () => ({ documentDirectory: "file:///test/" }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" }, StyleSheet: { create: (x: unknown) => x } }));
 vi.mock("react-native-safe-area-context", () => ({}));
