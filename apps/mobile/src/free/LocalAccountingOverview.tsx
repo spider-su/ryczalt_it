@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
+import { B2bForecastPanel } from "./B2bForecastPanel";
 import { AnnualEarningsChart } from "./AnnualEarningsChart";
 import { annualEarnings } from "./annualEarnings";
 import { monthlyEarnings } from "./monthlyEarnings";
@@ -113,6 +114,7 @@ export function LocalAccountingOverview({
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [factsRevision, setFactsRevision] = useState(0);
   const [annualView,setAnnualView]=useState(false);
+  const [showForecast,setShowForecast]=useState(false);
   const [paymentRevision,setPaymentRevision]=useState(0);
   const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
   useEffect(()=>{
@@ -628,6 +630,8 @@ export function LocalAccountingOverview({
                 {mode === "home" ? (
                   <>
                     <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
+                    <Button label={showForecast?"Ukryj kalkulator B2B":"Kalkulator B2B"} onPress={()=>setShowForecast(v=>!v)}/>
+                    {showForecast?<View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>:null}
                     {annualView?<View style={styles.card}>
                       <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
