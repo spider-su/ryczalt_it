@@ -37,24 +37,17 @@ public class RyczaltItSeoController {
     application.put("@type", "SoftwareApplication");
     application.put("name", "Ryczałt IT");
     application.put("applicationCategory", "FinanceApplication");
-    application.put("operatingSystem", "Android, iOS");
+    application.put("operatingSystem", "Android");
     application.put(
         "description",
-        "Profilowa aplikacja księgowa dla polskich JDG: faktury, ryczałt, VAT, ZUS, obowiązki i opcjonalna integracja KSeF.");
+        "Mobilny asystent faktur KSeF i szacunków podatków dla JDG na ryczałcie 12%.");
     if (!canonicalUrl.isBlank()) application.put("url", canonicalUrl);
 
     List<Map<String, Object>> questions = List.of(
-        faq("Dla kogo jest Ryczałt IT?", "Dla polskiej jednoosobowej działalności gospodarczej (JDG). Obecnie obsługiwany jest jeden profil: ryczałt 12%, PIT miesięcznie, czynny podatnik VAT i VAT miesięcznie."),
-        faq("Czy aplikacja obsługuje inne stawki i formy opodatkowania?", "Nie w obecnym zakresie. Inne stawki ryczałtu, rozliczenie kwartalne, zwolnienie z VAT, skala, podatek liniowy i inne formy działalności nie są obecnie obsługiwane."),
-        faq("Czy KSeF jest wymagany?", "Nie. KSeF jest opcjonalny i można skonfigurować go później. Dostępne procesy ręcznego wprowadzania i przeglądu faktur pozostają dostępne bez połączenia KSeF."),
-        faq("Czy aplikacja sama liczy podatki i składki?", "Obliczenia ryczałtu, VAT, ZUS, obowiązków i kompletności są po stronie backendu. Aplikacja prezentuje zwrócone wartości i nie zastępuje brakujących danych zerem."),
-        faq("Czy muszę ręcznie wpisywać dane firmy?", "Konfiguracja prowadzi przez identyfikację firmy po NIP, potwierdzenie pobranych danych i obsługiwanej konfiguracji księgowej. Pytania o ZUS są zadawane zależnie od potrzeb obliczeń."),
-        faq("Czy aplikacja łączy się bezpośrednio z moim bankiem?", "Nie oferujemy logowania do banku ani bezpośredniego podglądu rachunku. Obsługiwany jest import pliku transakcji i przegląd dopasowań; status płatności można też potwierdzić ręcznie."),
-        faq("Czy mogę dodawać i przeglądać faktury?", "Tak. Aplikacja obsługuje pracę z fakturami przychodowymi i kosztowymi, ich przegląd oraz ręczne wprowadzanie lub import dokumentu w dostępnych procesach."),
-        faq("Czy mogę zarządzać księgowością w przeglądarce?", "Tak. Customer web udostępnia profilowy widok okresu, dokumenty, kontrahentów, transakcje, statusy płatności i szczegółowe podsumowanie audytowe. Dostęp wymaga zalogowania i uprawnień do profilu."),
-        faq("Czy każdy może samodzielnie założyć konto?", "Aktywacja konta w aplikacji mobilnej odbywa się przy użyciu zaproszenia. Nie należy traktować publicznej strony informacyjnej jako formularza otwartej rejestracji."),
-        faq("Czy Ryczałt IT wysyła deklaracje do urzędu?", "Strona nie obiecuje automatycznego składania deklaracji. Przed przekazaniem dokumentów lub rozliczeń do urzędu należy sprawdzić aktualny zakres dostępny dla Twojego profilu."),
-        faq("Czy aplikacja zastępuje księgową?", "Nie. To narzędzie do prowadzenia obsługiwanych procesów i prezentowania danych księgowych, a nie indywidualna porada podatkowa ani gwarancja kompletności poza obsługiwanym zakresem."));
+        faq("Czy każdy programista może stosować ryczałt 12%?", "Nie. Stawka zależy od faktycznie wykonywanych usług, a prawo do ryczałtu od spełnienia warunków ustawowych. Praca dla obecnego lub byłego pracodawcy może ograniczać to prawo."),
+        faq("Czy B2B zawsze się opłaca?", "Nie. Porównaj także płatny urlop, ochronę pracowniczą, ryzyko kontraktu, świadczenia i koszty działalności."),
+        faq("Czy aplikacja zastępuje księgową?", "Nie. Pokazuje szacunki i podpowiedzi, nie składa deklaracji i nie gwarantuje prawidłowości indywidualnego rozliczenia."),
+        faq("Czy potrzebuję konta do kalkulatora?", "Nie. Kalkulator działa w przeglądarce. Nie wysyła kwot do serwera; udostępniony link zawiera dane scenariusza."));
     Map<String, Object> faqPage = new LinkedHashMap<>();
     faqPage.put("@context", "https://schema.org");
     faqPage.put("@type", "FAQPage");

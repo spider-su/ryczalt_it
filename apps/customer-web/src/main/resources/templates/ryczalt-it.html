@@ -1,122 +1,60 @@
 <!doctype html>
 <html lang="pl" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Księgowość JDG na ryczałcie – PIT, VAT, ZUS i KSeF | Ryczałt IT</title>
-  <meta name="description" content="Ryczałt IT wspiera księgowość polskiej JDG: faktury, miesięczny ryczałt 12%, VAT, ZUS, płatności i opcjonalny KSeF. Sprawdź obsługiwany zakres.">
-  <meta name="robots" content="index,follow">
-  <link rel="canonical" th:if="${!canonicalUrl.isBlank()}" th:href="${canonicalUrl}">
-  <meta property="og:title" content="Księgowość JDG na ryczałcie – PIT, VAT, ZUS i KSeF | Ryczałt IT">
-  <meta property="og:description" content="Faktury, rozliczenia i obowiązki księgowe w jednym profilu. Poznaj zakres Ryczałt IT dla polskiej JDG.">
-  <meta property="og:type" content="website">
-  <meta property="og:locale" content="pl_PL">
-  <link rel="stylesheet" th:href="@{/css/rental-landing.css}">
-  <script type="application/ld+json" th:utext="${structuredData}"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalkulator B2B vs UoP 2026 dla IT – ryczałt 12% | Ryczałt IT</title>
+<meta name="description" content="Porównaj roczne i miesięczne zarobki na B2B (ryczałt 12%) i umowie o pracę. Uwzględnij urlop, koszty, ZUS i budżet pracodawcy. Bez rejestracji.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" th:if="${!canonicalUrl.isBlank()}" th:href="${canonicalUrl}">
+<meta property="og:title" content="B2B czy UoP? Kalkulator dla IT 2026">
+<meta property="og:description" content="Policz prognozę zarobków i poznaj mobilnego asystenta faktur KSeF.">
+<meta property="og:type" content="website"><meta property="og:locale" content="pl_PL">
+<link rel="stylesheet" th:href="@{/css/rental-landing.css}"><link rel="stylesheet" th:href="@{/css/it-calculator.css}">
+<script type="application/ld+json" th:utext="${structuredData}"></script>
+<script defer th:src="@{/js/it-calculator.js}"></script><script defer th:src="@{/js/it-calculator-ui.js}"></script>
 </head>
 <body class="rental-landing ryczalt-it-landing">
-  <header class="landing-header">
-    <a class="brand" href="/ryczalt-it" aria-label="Ryczałt IT — strona główna"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a>
-    <a class="button button-small button-outline" href="#zakres">Zakres produktu</a>
-  </header>
-  <main>
-    <section class="hero section-wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">Księgowość dla polskiej JDG</p>
-        <h1 id="hero-title">Ryczałt, VAT i ZUS — w jednym miejscu</h1>
-        <p class="lead">Ryczałt IT porządkuje faktury, rozliczenia i obowiązki księgowe w obsługiwanym profilu. Backend liczy, aplikacja pokazuje dane i kolejne działania.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="#jak-dziala">Zobacz jak działa <span aria-hidden="true">→</span></a>
-          <a class="button button-outline" href="/login">Zaloguj się</a>
-        </div>
-        <ul class="trust-list" aria-label="Najważniejsze informacje">
-          <li>Obliczenia po stronie backendu</li><li>KSeF możesz skonfigurować później</li><li>Dostęp do profilu jest chroniony</li>
-        </ul>
-      </div>
-      <div class="hero-visual" aria-label="Ilustracja podsumowania okresu księgowego">
-        <div class="phone-card business-card">
-          <div class="phone-top"><span>Podsumowanie okresu</span><span class="avatar-dot" aria-hidden="true">●</span></div>
-          <p class="phone-label">Profil JDG · miesiąc</p>
-          <p class="phone-amount">Gotowe <small>do przeglądu</small></p>
-          <div class="business-status"><span>Faktury</span><strong>Sprawdź</strong></div>
-          <div class="business-status"><span>PIT · VAT · ZUS</span><strong>Obowiązki</strong></div>
-          <div class="phone-task"><span class="task-check" aria-hidden="true">✓</span><span><strong>Źródła i dokumenty</strong><small>Przejrzyj dane przed rozliczeniem</small></span></div>
-          <div class="phone-task pending"><span class="task-check" aria-hidden="true">•</span><span><strong>KSeF</strong><small>Opcjonalna konfiguracja</small></span></div>
-          <p class="mock-note">Ilustracja przykładowego przepływu</p>
-        </div>
-        <span class="visual-orbit orbit-one" aria-hidden="true"></span><span class="visual-orbit orbit-two" aria-hidden="true"></span>
-      </div>
-    </section>
-
-    <section class="section-wrap section-block" aria-labelledby="problem-title">
-      <div class="section-heading"><p class="eyebrow">Czytelny obraz okresu</p><h2 id="problem-title">Dokumenty, płatności i wyliczenia nie muszą żyć w osobnych miejscach.</h2></div>
-      <div class="card-grid three">
-        <article class="info-card"><span class="card-index">01</span><h3>Co trafiło do rozliczenia?</h3><p>Przeglądaj faktury przychodowe i kosztowe, przypisanie do kontrahentów oraz status dokumentu w wybranym okresie.</p></article>
-        <article class="info-card"><span class="card-index">02</span><h3>Jak powstała kwota?</h3><p>Sprawdź szczegółowe podsumowanie okresu, w tym dane wejściowe dla ryczałtu, VAT i należności.</p></article>
-        <article class="info-card"><span class="card-index">03</span><h3>Co wymaga działania?</h3><p>Śledź obowiązki i statusy płatności. Płatność może być potwierdzona ręcznie, gdy nie ma dopasowanego przelewu.</p></article>
-      </div>
-    </section>
-
-    <section id="jak-dziala" class="section-wrap section-block how-section" aria-labelledby="how-title">
-      <div class="section-heading"><p class="eyebrow">Przejrzysta praca z okresem</p><h2 id="how-title">Od dokumentu do kontroli rozliczenia</h2></div>
-      <div class="steps-grid">
-        <article class="step-card"><span class="step-number">1</span><div><h3>Połącz się z właściwym profilem</h3><p>Uzupełnij konfigurację firmy i księgowości. Dostęp do danych profilu jest sprawdzany po stronie backendu.</p></div></article>
-        <article class="step-card"><span class="step-number">2</span><div><h3>Dodaj lub sprawdź dokumenty</h3><p>Pracuj z fakturami, kontrahentami i importem transakcji. KSeF jest opcjonalny; dostępne są też obsługiwane ścieżki ręczne.</p></div></article>
-        <article class="step-card"><span class="step-number">3</span><div><h3>Przejrzyj obliczenia i płatności</h3><p>Sprawdź wartości wyliczone przez backend, zgłoszone problemy, obowiązki oraz status wpłat przed dalszym rozliczeniem.</p></div></article>
-      </div>
-    </section>
-
-    <section class="section-wrap section-block" aria-labelledby="features-title">
-      <div class="section-heading"><p class="eyebrow">Narzędzia dopasowane do pracy księgowej</p><h2 id="features-title">Co znajdziesz w Ryczałt IT</h2></div>
-      <div class="feature-grid">
-        <div class="feature-item"><span aria-hidden="true">▤</span><h3>Faktury przychodowe i kosztowe</h3></div>
-        <div class="feature-item"><span aria-hidden="true">⌕</span><h3>Kontrahenci i reguły klasyfikacji</h3></div>
-        <div class="feature-item"><span aria-hidden="true">%</span><h3>Obliczenia ryczałtu i VAT</h3></div>
-        <div class="feature-item"><span aria-hidden="true">◷</span><h3>Obowiązki PIT, VAT i ZUS</h3></div>
-        <div class="feature-item"><span aria-hidden="true">↔</span><h3>Import transakcji i przegląd dopasowań</h3></div>
-        <div class="feature-item"><span aria-hidden="true">▣</span><h3>Mobilny podgląd i szczegółowy customer web</h3></div>
-      </div>
-      <p class="positioning-note">Backend jest źródłem prawdy dla obliczeń i kompletności. Brakujących danych aplikacja nie zastępuje domyślnym zerem.</p>
-    </section>
-
-    <section id="zakres" class="section-wrap section-block scope-section" aria-labelledby="scope-title">
-      <div class="section-heading"><p class="eyebrow">Obsługiwany zakres</p><h2 id="scope-title">Konkretny profil zamiast pozornej obsługi każdej konfiguracji</h2><p>Ryczałt IT rozwija się dla jasno określonego modelu księgowego. Konfiguracja poza tym zakresem nie jest po cichu przeliczana jako wspierana.</p></div>
-      <div class="scope-card">
-        <div class="scope-main"><span class="scope-check" aria-hidden="true">✓</span><div><strong>Obecnie obsługiwany profil</strong><p>Polska jednoosobowa działalność gospodarcza (JDG)</p></div></div>
-        <dl class="scope-details"><div><dt>Podatek dochodowy</dt><dd>Ryczałt 12% · rozliczenie miesięczne</dd></div><div><dt>VAT</dt><dd>Czynny podatnik · rozliczenie miesięczne</dd></div><div><dt>KSeF</dt><dd>Opcjonalny · można skonfigurować później</dd></div></dl>
-        <p class="scope-warning">Inne stawki i formy opodatkowania, rozliczenia kwartalne oraz zwolnienie z VAT nie należą obecnie do obsługiwanego profilu.</p>
-      </div>
-    </section>
-
-    <section class="section-wrap section-block comparison-section" aria-labelledby="comparison-title">
-      <div class="section-heading"><p class="eyebrow">Dwie powierzchnie, jeden profil</p><h2 id="comparison-title">Szybkie działania w telefonie. Więcej szczegółów w przeglądarce.</h2></div>
-      <div class="comparison-table-wrap"><table><thead><tr><th scope="col">Obszar</th><th scope="col">Ryczałt IT</th></tr></thead><tbody>
-        <tr><th scope="row">Bieżące zadania i status okresu</th><td>Tak</td></tr><tr><th scope="row">Faktury i dokumenty</th><td>Tak</td></tr><tr><th scope="row">Szczegółowy audyt obliczeń</th><td>Web</td></tr><tr><th scope="row">Kontrahenci i historia</th><td>Web</td></tr><tr><th scope="row">Import transakcji</th><td>Web</td></tr><tr><th scope="row">KSeF</th><td>Opcjonalnie</td></tr><tr><th scope="row">Dowolne stawki i konfiguracje</th><td>Nie</td></tr><tr><th scope="row">Bezpośredni dostęp do banku</th><td>Nie</td></tr>
-      </tbody></table></div>
-    </section>
-
-    <section class="section-wrap section-block faq-section" aria-labelledby="faq-title">
-      <div class="section-heading"><p class="eyebrow">Najczęstsze pytania</p><h2 id="faq-title">Sprawdź, czy to właściwy zakres</h2></div>
-      <div class="faq-list">
-        <details><summary>Dla kogo jest Ryczałt IT?</summary><p>Dla polskiej jednoosobowej działalności gospodarczej (JDG). Obecnie obsługiwany jest jeden profil: ryczałt 12%, PIT miesięcznie, czynny podatnik VAT i VAT miesięcznie.</p></details>
-        <details><summary>Czy aplikacja obsługuje inne stawki i formy opodatkowania?</summary><p>Nie w obecnym zakresie. Inne stawki ryczałtu, rozliczenie kwartalne, zwolnienie z VAT, skala, podatek liniowy i inne formy działalności nie są obecnie obsługiwane.</p></details>
-        <details><summary>Czy KSeF jest wymagany?</summary><p>Nie. KSeF jest opcjonalny i można skonfigurować go później. Dostępne procesy ręcznego wprowadzania i przeglądu faktur pozostają dostępne bez połączenia KSeF.</p></details>
-        <details><summary>Czy aplikacja sama liczy podatki i składki?</summary><p>Obliczenia ryczałtu, VAT, ZUS, obowiązków i kompletności są po stronie backendu. Aplikacja prezentuje zwrócone wartości i nie zastępuje brakujących danych zerem.</p></details>
-        <details><summary>Czy muszę ręcznie wpisywać dane firmy?</summary><p>Konfiguracja prowadzi przez identyfikację firmy po NIP, potwierdzenie pobranych danych i obsługiwanej konfiguracji księgowej. Pytania o ZUS są zadawane zależnie od potrzeb obliczeń.</p></details>
-        <details><summary>Czy aplikacja łączy się bezpośrednio z moim bankiem?</summary><p>Nie oferujemy logowania do banku ani bezpośredniego podglądu rachunku. Obsługiwany jest import pliku transakcji i przegląd dopasowań; status płatności można też potwierdzić ręcznie.</p></details>
-        <details><summary>Czy mogę dodawać i przeglądać faktury?</summary><p>Tak. Aplikacja obsługuje pracę z fakturami przychodowymi i kosztowymi, ich przegląd oraz ręczne wprowadzanie lub import dokumentu w dostępnych procesach.</p></details>
-        <details><summary>Czy mogę zarządzać księgowością w przeglądarce?</summary><p>Tak. Customer web udostępnia profilowy widok okresu, dokumenty, kontrahentów, transakcje, statusy płatności i szczegółowe podsumowanie audytowe. Dostęp wymaga zalogowania i uprawnień do profilu.</p></details>
-        <details><summary>Czy każdy może samodzielnie założyć konto?</summary><p>Aktywacja konta w aplikacji mobilnej odbywa się przy użyciu zaproszenia. Nie należy traktować publicznej strony informacyjnej jako formularza otwartej rejestracji.</p></details>
-        <details><summary>Czy Ryczałt IT wysyła deklaracje do urzędu?</summary><p>Strona nie obiecuje automatycznego składania deklaracji. Przed przekazaniem dokumentów lub rozliczeń do urzędu należy sprawdzić aktualny zakres dostępny dla Twojego profilu.</p></details>
-        <details><summary>Czy aplikacja zastępuje księgową?</summary><p>Nie. To narzędzie do prowadzenia obsługiwanych procesów i prezentowania danych księgowych, a nie indywidualna porada podatkowa ani gwarancja kompletności poza obsługiwanym zakresem.</p></details>
-      </div>
-    </section>
-
-    <section class="final-cta section-wrap" aria-labelledby="final-title">
-      <div><p class="eyebrow">Ryczałt IT · rachunkowość JDG</p><h2 id="final-title">Zobacz swój okres księgowy z każdej strony</h2><p>Faktury, obliczenia, obowiązki i statusy w jednym profilu.</p><p class="beta-note">Dostęp do aplikacji wymaga konta. Jeśli masz zaproszenie, aktywuj konto z poziomu aplikacji mobilnej.</p></div>
-      <a class="button button-light" href="/login">Przejdź do logowania</a>
-    </section>
-  </main>
-  <footer class="landing-footer section-wrap"><a class="brand" href="/ryczalt-it"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a><p>Informacje opisują obecnie obsługiwany zakres produktu; nie stanowią porady podatkowej.</p></footer>
-</body>
-</html>
+<header class="landing-header"><a class="brand" href="/ryczalt-it"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a><nav><a href="#aplikacja">Aplikacja</a> · <a href="/login">Logowanie</a></nav></header>
+<main>
+<section class="section-wrap it-intro"><p class="eyebrow">Kalkulator wynagrodzeń IT · 2026</p><h1>B2B czy umowa o pracę?</h1><p class="lead">Policz, ile zostanie Ci na rękę na ryczałcie 12% i umowie o pracę. Porównaj oferty w skali roku, z uwzględnieniem urlopu i kosztów.</p><p>Bezpłatnie · Bez rejestracji · Obliczenia w przeglądarce</p></section>
+<section class="section-wrap it-layout" aria-label="Kalkulator B2B i UoP">
+<form id="it-form" class="info-card it-fields">
+<h2>Twoje warunki</h2>
+<label>Jednostka stawki B2B<select name="unit"><option value="month">Miesiąc bez urlopu</option><option value="day">Dzień</option><option value="hour">Godzina</option></select></label>
+<label>Stawka B2B netto (zł)<input name="rate" inputmode="decimal" value="25000"></label>
+<label>UoP brutto / miesiąc (zł)<input name="salary" inputmode="decimal" value="25000"></label>
+<label class="it-check"><input type="checkbox" name="equal"> Porównaj przy identycznym rocznym budżecie firmy (zastępuje stawkę B2B)</label>
+<label>Koszty miesięczne po odliczeniu VAT (zł)<input name="cost" inputmode="decimal" value="150"></label>
+<details open><summary>Urlop i ZUS</summary>
+<label>Dni robocze przed urlopem / rok<input name="days" type="number" min="1" max="366" value="252"></label>
+<label>Niepłatne dni wolne B2B<input name="leave" type="number" min="0" value="20"></label>
+<label>Godziny dziennie (stawka godzinowa)<input name="hours" type="number" min="1" max="24" value="8"></label>
+<label>Ubezpieczenie JDG<select name="insurance"><option value="standard">Pełny ZUS</option><option value="employment">Inna UoP spełniająca warunki (tylko zdrowotna)</option></select></label>
+<label class="it-check"><input type="checkbox" name="sickness"> Dobrowolne chorobowe JDG</label>
+<label>Przychód poprzedniego roku po składkach społecznych (opcjonalnie)<input name="prior" inputmode="decimal" placeholder="Szacunek wg bieżącego roku"></label>
+<label class="it-check"><input type="checkbox" name="commute"> Podwyższone koszty uzyskania przychodu UoP</label>
+</details><button type="button" class="button button-outline" id="it-share">Udostępnij scenariusz</button>
+<p id="it-share-status" role="status"></p><p>Link zawiera Twoje kwoty w odczytywalnej postaci. Udostępniaj tylko świadomie.</p>
+</form>
+<div class="info-card it-results" aria-live="polite"><h2>Porównanie zarobków</h2><p id="it-error" role="alert" hidden>Sprawdź dane wejściowe lub popraw link scenariusza.</p>
+<div id="it-values"><div class="it-result-grid"><article><h3>B2B · Ryczałt 12%</h3><strong id="it-b2b-month">—</strong><small>średnio / miesiąc</small><p id="it-b2b-year">—</p></article><article><h3>Umowa o pracę</h3><strong id="it-uop-month">—</strong><small>średnio / miesiąc</small><p id="it-uop-year">—</p></article></div>
+<p class="it-difference">Różnica roczna B2B − UoP: <strong id="it-difference">—</strong></p>
+<div class="it-bar-track"><div id="it-b2b-bar" class="it-bar b2b"></div></div><div class="it-bar-track"><div id="it-uop-bar" class="it-bar uop"></div></div>
+<div class="comparison-table-wrap"><table><thead><tr><th>Rocznie</th><th>B2B</th><th>UoP</th></tr></thead><tbody id="it-breakdown"></tbody></table></div>
+<p id="it-health"></p></div>
+<p class="it-note">Szacunek ekonomiczny za pełny rok 2026. UoP: jedna umowa, bez ulg, PPK i autorskich kosztów, składka wypadkowa pracodawcy 1,67%. PIT roczny po rozliczeniu, nie miesięczna lista płac. B2B: pełny rok działalności, koszty nie obniżają ryczałtu, VAT odzyskiwalny pominięty. Odliczenie zdrowotnej zakłada zapłatę całej rocznej należności w roku. Dodatkowa UoP nie jest doliczana do zarobków. Uprawnienie do ryczałtu i sposób rozliczenia wymagają indywidualnej weryfikacji.</p>
+<noscript>Włącz JavaScript, aby korzystać z kalkulatora.</noscript></div>
+</section>
+<section id="aplikacja" class="section-wrap section-block"><div class="section-heading"><p class="eyebrow">Ryczałt IT na Androida</p><h2>Policz prognozę. Potem kontroluj rzeczywiste zarobki.</h2><p>Mobilny asystent dla polskich JDG na ryczałcie 12% z miesięcznym VAT. Bez obowiązkowego konta na dodatkowym serwerze.</p></div>
+<div class="card-grid three"><article class="info-card"><h3>Faktury KSeF</h3><p>Sprzedaż, zakupy i korekty w jednym miejscu.</p></article><article class="info-card"><h3>PIT, VAT i ZUS</h3><p>Lokalne szacunki podatków i podpowiedzi do rozliczenia.</p></article><article class="info-card"><h3>Przypomnienia</h3><p>Terminy podatków i wystawienia faktur na koniec miesiąca.</p></article></div>
+<p>Dane księgowe są przechowywane na urządzeniu. Połączenie z KSeF jest potrzebne do pobrania faktur.</p>
+<p class="beta-note">Aplikacja na Androida — dostępność publicznej wersji zostanie ogłoszona po zakończeniu procesu publikacji.</p>
+</section>
+<section id="zakres" class="section-wrap section-block faq-section"><h2>B2B czy UoP — co warto wiedzieć?</h2><div class="faq-list">
+<details><summary>Czy każdy programista może stosować ryczałt 12%?</summary><p>Nie. Stawka zależy od faktycznie wykonywanych usług, a prawo do ryczałtu od spełnienia warunków ustawowych. Praca dla obecnego lub byłego pracodawcy może ograniczać to prawo.</p></details>
+<details><summary>Czy B2B zawsze się opłaca?</summary><p>Nie. Porównaj także płatny urlop, ochronę pracowniczą, ryzyko kontraktu, świadczenia i koszty działalności.</p></details>
+<details><summary>Czy aplikacja zastępuje księgową?</summary><p>Nie. Pokazuje szacunki i podpowiedzi, nie składa deklaracji i nie gwarantuje prawidłowości indywidualnego rozliczenia.</p></details>
+<details><summary>Czy potrzebuję konta do kalkulatora?</summary><p>Nie. Kalkulator działa w przeglądarce. Nie wysyła kwot do serwera; udostępniony link zawiera dane scenariusza.</p></details>
+</div><p>Źródła reguł 2026: <a href="https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne">ZUS</a> · <a href="https://podatki.gov.pl/podatki-firmowe/pit/stawki-i-limity">Ministerstwo Finansów</a>.</p></section>
+</main><footer class="landing-footer section-wrap"><a class="brand" href="/ryczalt-it">Ryczałt IT</a><p>Informacje nie stanowią indywidualnej porady podatkowej.</p><a href="/login">Istniejący profil księgowy</a></footer>
+</body></html>

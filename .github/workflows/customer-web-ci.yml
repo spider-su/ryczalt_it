@@ -35,6 +35,11 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: apps/customer-web/pom.xml
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify browser calculator tests
+        run: node --test src/test/js/*.test.cjs
       - name: Verify customer web context and HTTP smoke tests
         run: mvn -B verify
       - name: Build customer web container
