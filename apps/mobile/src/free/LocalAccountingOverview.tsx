@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
+import { monthlyEarnings } from "./monthlyEarnings";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
 import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
 import { loadCorrectionLinks } from "./correctionLinks";
@@ -382,6 +383,7 @@ export function LocalAccountingOverview({
       money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
   });
   const syncedAt = ledger.synchronizedMonths?.[month];
+  const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
   const hasSourceInvoices = ledger.invoices.some((invoice) =>
     invoice.issueDate.startsWith(month),
   );
@@ -598,6 +600,14 @@ export function LocalAccountingOverview({
                 {mode === "home" ? (
                   <>
                     <View style={styles.heroCard}>
+                      <Text style={styles.title}>Szacunkowo na rękę</Text>
+                      <Text style={styles.total}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
+                      <Text style={styles.muted}>{earnings ? "Faktury brutto minus zakupy i szacowane podatki. To nie jest saldo konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
+                      {earnings ? <View style={{gap:4}}>
+                        {([["Sprzedaż brutto",earnings.sales],["Zakupy brutto",earnings.costs],["VAT",earnings.vat],["Ryczałt",earnings.pit],["ZUS",earnings.zus]] as const).map(([label,amount])=><View key={label} style={styles.taxRow}>
+                          <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(amount.toString(),"zł")}</Text>
+                        </View>)}
+                      </View> : null}
                       <Text style={styles.title}>Podatki i składki razem</Text>
                       <Text
                         style={styles.total}
@@ -623,6 +633,12 @@ export function LocalAccountingOverview({
                         label="Zobacz rozliczenie"
                         onPress={() => onNavigate("taxes")}
                       />
+                    </View>
+                    <View style={styles.card}>
+                      <Text style={styles.title}>Faktury — podsumowanie netto</Text>
+                      <Text style={styles.muted}>Sprzedaż: {summary.issuedCount} · {summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text>
+                      <Text style={styles.muted}>Zakupy: {summary.receivedCount} · {summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text>
+                      {!syncedAt ? <Text style={styles.review}>Import niepełny — widoczne tylko zapisane faktury.</Text> : null}
                     </View>
                     {settingsError ? (
                       <Button
