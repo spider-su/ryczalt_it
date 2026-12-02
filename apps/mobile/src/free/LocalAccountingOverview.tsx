@@ -852,7 +852,7 @@ export function LocalAccountingOverview({
                           : "Brak zapisanych faktur dla tego okresu."}
                       </Text>
                     ) : (
-                      visible.map((invoice) => {
+                      visible.filter(invoice=>expanded===null||invoice.ksefId===expanded).map((invoice) => {
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -864,11 +864,10 @@ export function LocalAccountingOverview({
                           corrections.every(doc => !hasCorrectionAmounts(doc) || resolveInvoicePln(
                             { ...doc, correctionAmountMode: "delta" }, invoiceReviews[doc.ksefId], supplierVatRules) !== null));
                         const open = expanded === invoice.ksefId;
-                        const party = open
-                          ? invoiceCounterparty(invoice)
-                          : null;
+                        const party = invoiceCounterparty(invoice);
                         return (
                           <View style={styles.card} key={invoice.ksefId}>
+                            {open?<Button label="‹ Wszystkie faktury" onPress={()=>setExpanded(null)}/>:null}
                             <Pressable
                               accessibilityRole="button"
                               accessibilityState={{ expanded: open }}
@@ -929,12 +928,8 @@ export function LocalAccountingOverview({
                                     {invoice.lastCorrectionDate}
                                   </Text>
                                 ) : null}
-                                <Text style={styles.muted}>
-                                  Netto:{" "}
-                                  {money(invoice.netMinor, invoice.currency)} ·
-                                  VAT:{" "}
-                                  {money(invoice.vatMinor, invoice.currency)}
-                                </Text>
+                                <View style={styles.detailDivider}/>
+                                {([["Netto",invoice.netMinor],["VAT",invoice.vatMinor],["Brutto",invoice.grossMinor]] as const).map(([label,value])=><View key={label} style={styles.taxRow}><Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(value,invoice.currency)}</Text></View>)}
                                 {party ? (
                                   <FreeListRow
                                     icon="people-outline"
