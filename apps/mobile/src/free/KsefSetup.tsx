@@ -149,12 +149,15 @@ export function KsefSetup({
       {loading ? <Text>Sprawdzanie bezpiecznego magazynu…</Text> : null}
       {metadata && !loading ? (
         <>
+          <View style={styles.statusCard}>
           <Text style={styles.ok}>
             Token zapisany na urządzeniu dla NIP {metadata.nip}
           </Text>
           <Text style={styles.help}>
             Zapisano: {new Date(metadata.savedAt).toLocaleDateString("pl-PL")}.
           </Text>
+          <Text style={styles.help}>Środowisko: produkcyjne · wymagane InvoiceRead</Text>
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: verifying || saving }}
@@ -238,7 +241,8 @@ export function KsefSetup({
 
 const styles = StyleSheet.create({
   container: { gap: 12, paddingTop: 12 },
-  title: { fontSize: 18, fontWeight: "700", color: c.text },
+  statusCard:{gap:6,padding:16,backgroundColor:c.successSoft,borderRadius:16},
+  title: { fontSize: 20, fontWeight: "700", color: c.text },
   help: { color: c.secondary, lineHeight: 21 },
   strong: { fontWeight: "700", color: c.text },
   input: {
@@ -250,6 +254,8 @@ const styles = StyleSheet.create({
   },
   button: {
     padding: 14,
+    minHeight:48,
+    justifyContent:"center",
     alignItems: "center",
     backgroundColor: c.accent,
     borderRadius: 12,
