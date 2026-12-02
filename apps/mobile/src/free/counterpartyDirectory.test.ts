@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localCounterparties } from "./counterpartyDirectory";
+import { counterpartyCurrencyTotals, localCounterparties } from "./counterpartyDirectory";
 import { projectEffectiveInvoices } from "./effectiveInvoices";
 import type { KsefInvoice } from "./invoiceLedger";
 
@@ -67,6 +67,29 @@ describe("local counterparty directory", () => {
     });
     expect(localCounterparties(invoices, "received")).toMatchObject([
       { name: "Dostawca" },
+    ]);
+  });
+
+  it("sums gross and net across all stored 2026 periods without double counting corrections", () => {
+    const projected = projectEffectiveInvoices([
+      sale,
+      { ...sale, ksefId: "B", issueDate: "2026-04-01", grossMinor: "30000", netMinor: "25000", vatMinor: "5000" },
+      { ...sale, ksefId: "C", kind: "correction", correctionOf: "A", correctionAmountMode: "delta",
+        issueDate: "2026-02-01", grossMinor: "-1230", netMinor: "-1000", vatMinor: "-230" },
+    ]).invoices;
+    const totals = counterpartyCurrencyTotals(localCounterparties(projected, "issued")[0]!.invoices);
+    expect(totals).toEqual([{ currency: "PLN", invoiceCount: 2, grossMinor: "41070", netMinor: "34000" }]);
+  });
+
+  it("keeps currencies separate and excludes earlier history", () => {
+    const invoices = projectEffectiveInvoices([
+      sale,
+      { ...sale, ksefId: "EUR", currency: "EUR", grossMinor: "4000", netMinor: "3000", vatMinor: "1000" },
+      { ...sale, ksefId: "OLD", issueDate: "2025-12-31" },
+    ]).invoices;
+    expect(counterpartyCurrencyTotals(invoices)).toEqual([
+      { currency: "PLN", invoiceCount: 1, grossMinor: "12300", netMinor: "10000" },
+      { currency: "EUR", invoiceCount: 1, grossMinor: "4000", netMinor: "3000" },
     ]);
   });
 
