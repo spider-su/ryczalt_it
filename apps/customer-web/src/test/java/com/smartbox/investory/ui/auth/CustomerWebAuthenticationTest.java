@@ -89,15 +89,16 @@ class CustomerWebAuthenticationTest {
     String html = response.getResponse().getContentAsString();
 
     org.assertj.core.api.Assertions.assertThat(html)
-        .contains("Ryczałt, VAT i ZUS — w jednym miejscu")
-        .contains("Księgowość JDG na ryczałcie – PIT, VAT, ZUS i KSeF | Ryczałt IT")
+        .contains("B2B czy umowa o pracę?")
+        .contains("Kalkulator B2B vs UoP 2026 dla IT – ryczałt 12% | Ryczałt IT")
         .contains("name=\"robots\" content=\"index,follow\"")
         .contains("rel=\"canonical\" href=\"https://ryczalt.example.test/ryczalt-it\"")
         .contains("application/ld+json")
         .contains("FAQPage")
         .contains("JDG")
         .contains("ryczałt 12%")
-        .contains("KSeF jest opcjonalny")
+        .contains("Udostępnij scenariusz")
+        .contains("it-calculator.js")
         .contains("href=\"/login\"")
         .doesNotContain("server-only-token", "SPRING_SECURITY_CONTEXT", "profileId");
   }
