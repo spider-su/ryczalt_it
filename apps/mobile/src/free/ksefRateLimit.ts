@@ -1,11 +1,14 @@
 /** Shared cooldown across invoice and authentication requests in this app process. */
 export class KsefRateLimitError extends Error {
   constructor(readonly retryAt: number) {
-    super("KSeF: limit zapytań. Spróbuj ponownie po " + new Date(retryAt).toISOString());
+    super("KSeF: limit zapytań. Spróbuj ponownie po " + new Date(retryAt).toLocaleString("pl-PL", {timeZone:"Europe/Warsaw", dateStyle:"short", timeStyle:"medium"}));
     this.name = "KsefRateLimitError";
   }
 }
 let blockedUntil = 0;
+export function restoreKsefCooldown(retryAt: number): void {
+  if (Number.isFinite(retryAt)) blockedUntil = Math.max(blockedUntil, retryAt);
+}
 export function assertKsefAvailable(now = Date.now()): void {
   if (blockedUntil > now) throw new KsefRateLimitError(blockedUntil);
 }

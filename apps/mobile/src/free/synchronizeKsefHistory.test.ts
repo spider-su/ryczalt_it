@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: vi.fn() }));
 vi.mock("./synchronizeKsefMonth", () => ({ synchronizeKsefMonth: vi.fn() }));
 vi.mock("./correctionLinks", () => ({ loadCorrectionLinks: async () => ({}) }));
-import { monthsToSynchronize, synchronizeKsefHistory } from "./synchronizeKsefHistory";
+import { HISTORICAL_MONTH_DELAY_MS, monthsToSynchronize, synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { KsefRateLimitError } from "./ksefRateLimit";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
@@ -24,9 +24,12 @@ describe("global KSeF synchronization coverage", () => {
       vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
       vi.mocked(readInvoiceLedger).mockResolvedValue({ taxpayerNip: nip, invoices, synchronizedMonths: coverage });
       vi.mocked(synchronizeKsefMonth).mockReset().mockResolvedValue({ taxpayerNip: nip, invoices });
-      await synchronizeKsefHistory(nip);
+      const delay = vi.fn(async (_ms: number) => {});
+      await synchronizeKsefHistory(nip, undefined, delay);
+      expect(delay).toHaveBeenCalledTimes(3);
+      expect(delay).toHaveBeenCalledWith(HISTORICAL_MONTH_DELAY_MS);
       expect(vi.mocked(synchronizeKsefMonth).mock.calls.map(([, month]) => month)).toEqual(
-        ["2026-04", "2026-07", "2026-10", "2026-11"]);
+        ["2026-11", "2026-10", "2026-07", "2026-04"]);
     } finally { vi.useRealTimers(); }
   });
   it("refreshes a completed old month with missing supplier metadata", () => {
@@ -37,13 +40,13 @@ describe("global KSeF synchronization coverage", () => {
     vi.mocked(synchronizeKsefMonth).mockReset();
     vi.mocked(synchronizeKsefMonth).mockRejectedValueOnce(new Error("Temporary KSeF failure"))
       .mockResolvedValue({taxpayerNip:"8133703437",invoices:[]});
-    await expect(synchronizeKsefHistory("8133703437")).rejects.toThrow("Temporary KSeF failure");
+    await expect(synchronizeKsefHistory("8133703437", undefined, async () => {})).rejects.toThrow("Temporary KSeF failure");
     expect(vi.mocked(synchronizeKsefMonth).mock.calls.length).toBeGreaterThan(1);
   });
   it("stops history immediately on rate limiting", async () => {
     vi.mocked(readInvoiceLedger).mockResolvedValue({taxpayerNip:"8133703437",invoices:[]});
     vi.mocked(synchronizeKsefMonth).mockReset().mockRejectedValue(new KsefRateLimitError(Date.now()+60000));
-    await expect(synchronizeKsefHistory("8133703437")).rejects.toBeInstanceOf(KsefRateLimitError);
+    await expect(synchronizeKsefHistory("8133703437", undefined, async () => {})).rejects.toBeInstanceOf(KsefRateLimitError);
     expect(synchronizeKsefMonth).toHaveBeenCalledTimes(1);
   });
   it("initially covers every month since January 2026", () => {

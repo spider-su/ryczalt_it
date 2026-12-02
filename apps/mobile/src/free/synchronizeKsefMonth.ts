@@ -26,7 +26,7 @@ const activeCompanies = new Set<string>();
 export async function synchronizeKsefMonth(
   nip: string,
   month: string,
-  session?: { accessToken?: string },
+  session?: { accessToken?: string; paced?: boolean },
 ): Promise<InvoiceLedger> {
   if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2026-01")
     throw new Error("Invalid taxpayer or month");
@@ -51,7 +51,7 @@ export async function synchronizeKsefMonth(
       if (session) session.accessToken = accessToken;
     }
     const auth = { accessToken };
-    const reader = new KsefInvoiceReader();
+    const reader = new KsefInvoiceReader(fetch, session?.paced ?? false, () => whileActive(async () => {}));
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
     const nextMonth = new Date(Date.UTC(year, monthNumber, 1))
