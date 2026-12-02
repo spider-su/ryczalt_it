@@ -46,7 +46,6 @@ type WizardStep = (typeof wizardSteps)[number];
 const tabs = [
   ["home", "Pulpit", "grid-outline"],
   ["invoices", "Faktury", "documents-outline"],
-  ["counterparties", "Kontrahenci", "people-outline"],
   ["taxes", "Podatki", "calculator-outline"],
   ["settings", "Ustawienia", "settings-outline"],
 ] as const satisfies readonly (readonly [Screen, string, FreeIcon])[];

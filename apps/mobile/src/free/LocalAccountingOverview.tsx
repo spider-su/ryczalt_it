@@ -16,6 +16,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
@@ -371,9 +372,14 @@ export function LocalAccountingOverview({
   const monthly = projection.invoices.filter((invoice) =>
     invoice.issueDate.startsWith(month),
   );
-  const visible = monthly.filter(
-    (invoice) => direction === "all" || invoice.direction === direction,
-  );
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const query = invoiceSearch.trim().toLocaleLowerCase("pl");
+  const visible = monthly.filter(invoice => {
+    if (direction !== "all" && invoice.direction !== direction) return false;
+    const party = invoiceCounterparty(invoice);
+    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,party?.name,party?.nip,
+      money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
+  });
   const syncedAt = ledger.synchronizedMonths?.[month];
   const hasSourceInvoices = ledger.invoices.some((invoice) =>
     invoice.issueDate.startsWith(month),
@@ -658,6 +664,10 @@ export function LocalAccountingOverview({
                 {mode === "invoices" ? (
                   <>
                     {syncAction}
+                    <Button label="Kontrahenci" onPress={()=>onNavigate("counterparties")} />
+                    <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
+                      placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={setInvoiceSearch}
+                      style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text}} />
                     <View style={styles.filters}>
                       {(
                         [
