@@ -661,7 +661,7 @@ export function LocalAccountingOverview({
                     {!annualView?<View style={styles.heroCard}>
                       <Text style={styles.muted}>Szacunkowo na rękę</Text>
                       <Text style={[styles.total, styles.heroAmount, earnings && earnings.remaining < 0n ? styles.error : earnings ? styles.approved : null]}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
-                      <Text style={styles.muted}>{earnings ? "Faktury brutto minus zakupy i szacowane podatki. To nie jest saldo konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
+                      <Text style={styles.muted}>{earnings ? "Po zakupach i szacowanych podatkach · nie jest saldem konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
                       {earnings ? <View style={{gap:4}}>
                         {([["Sprzedaż brutto",earnings.sales],["Zakupy brutto",earnings.costs],["VAT",earnings.vat],["Ryczałt",earnings.pit],["ZUS",earnings.zus]] as const).map(([label,amount])=><View key={label} style={styles.taxRow}>
                           <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(amount.toString(),"zł")}</Text>
@@ -694,6 +694,18 @@ export function LocalAccountingOverview({
                         onPress={() => onNavigate("taxes")}
                       />
                     </View>:null}
+                    <View style={styles.card}>
+                      <Text style={styles.title}>Najbliższe płatności i zadania</Text>
+                      <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
+                      {nextPayments===null?<Text style={styles.muted}>Wczytywanie lub brak danych płatności.</Text>:nextPayments.length===0?<Text style={styles.muted}>Brak wykazanych płatności w tym okresie.</Text>:nextPayments.map(item=><Pressable key={item.month+item.key} accessibilityRole="button"
+                        onPress={()=>{onMonthChange(item.month);onNavigate("taxes");}} style={styles.taxRow}>
+                        <View style={styles.rowText}><Text style={styles.title}>{item.key==="pit"?"Ryczałt":item.key.toUpperCase()} · {item.month}</Text>
+                        <Text style={item.overdue?styles.review:styles.muted}>{item.overdue?"Termin minął · ":""}{item.due.toLocaleDateString("pl-PL")}</Text></View>
+                        <Text style={styles.amount}>{item.amountMinor===null?"Do ustalenia":money(item.amountMinor,"zł")}</Text>
+                      </Pressable>)}
+                      <Text style={styles.muted}>Wystaw faktury sprzedaży · {new Date(Number(latestMonth.slice(0,4)),Number(latestMonth.slice(5)),0).toLocaleDateString("pl-PL")}</Text>
+                      <Text style={styles.muted}>Starsze miesiące bez potwierdzeń traktowane są jako opłacone zgodnie z przyjętym założeniem.</Text>
+                    </View>
                     <View
                   style={[
                     styles.notice,
@@ -709,18 +721,6 @@ export function LocalAccountingOverview({
                     </Text>
                   ) : null}
                 </View>
-                    <View style={styles.card}>
-                      <Text style={styles.title}>Najbliższe płatności i zadania</Text>
-                      <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
-                      {nextPayments===null?<Text style={styles.muted}>Wczytywanie lub brak danych płatności.</Text>:nextPayments.length===0?<Text style={styles.muted}>Brak wykazanych płatności w tym okresie.</Text>:nextPayments.map(item=><Pressable key={item.month+item.key} accessibilityRole="button"
-                        onPress={()=>{onMonthChange(item.month);onNavigate("taxes");}} style={styles.taxRow}>
-                        <View style={styles.rowText}><Text style={styles.title}>{item.key==="pit"?"Ryczałt":item.key.toUpperCase()} · {item.month}</Text>
-                        <Text style={item.overdue?styles.review:styles.muted}>{item.overdue?"Termin minął · ":""}{item.due.toLocaleDateString("pl-PL")}</Text></View>
-                        <Text style={styles.amount}>{item.amountMinor===null?"Do ustalenia":money(item.amountMinor,"zł")}</Text>
-                      </Pressable>)}
-                      <Text style={styles.muted}>Wystaw faktury sprzedaży · {new Date(Number(latestMonth.slice(0,4)),Number(latestMonth.slice(5)),0).toLocaleDateString("pl-PL")}</Text>
-                      <Text style={styles.muted}>Starsze miesiące bez potwierdzeń traktowane są jako opłacone zgodnie z przyjętym założeniem.</Text>
-                    </View>
                     <View style={styles.card}>
                       <Text style={styles.title}>Faktury — podsumowanie netto</Text>
                       <View style={styles.quickActions}>
