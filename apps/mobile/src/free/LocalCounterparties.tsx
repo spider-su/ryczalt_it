@@ -14,6 +14,7 @@ import { freeColors as c } from "./freePalette";
 import type { EffectiveInvoice } from "./effectiveInvoices";
 import type { InvoiceDirection } from "./invoiceLedger";
 import {
+  counterpartyCurrencyTotals,
   invoiceCounterparty,
   localCounterparties,
 } from "./counterpartyDirectory";
@@ -51,6 +52,18 @@ export function LocalCounterparties({
     [invoices, direction],
   );
   const party = groups.find((group) => group.id === selected);
+  const selectedTotals = useMemo(
+    () => counterpartyCurrencyTotals(party?.invoices ?? []),
+    [party],
+  );
+  const totalForVisibleParties = useMemo(
+    () => counterpartyCurrencyTotals(groups.flatMap(group => group.invoices)),
+    [groups],
+  );
+  const displayTotals = (totals: ReturnType<typeof counterpartyCurrencyTotals>, kind: "gross" | "net" = "gross") =>
+    totals.length
+      ? totals.map(total => formatMinorUnits(kind === "gross" ? total.grossMinor : total.netMinor, total.currency)).join(" · ")
+      : "—";
   const invoice = party?.invoices.find((item) => item.ksefId === document);
 
   useEffect(() => {
@@ -147,6 +160,14 @@ export function LocalCounterparties({
                 ? `NIP ${party.nip}`
                 : "Brak NIP w zapisanym dokumencie"}
             </Text>
+            <Text style={styles.sectionTitle}>
+              Suma brutto po korektach · od 01.2026
+            </Text>
+            <Text style={styles.amount}>{displayTotals(selectedTotals)}</Text>
+            <Text style={styles.muted}>Suma netto: {displayTotals(selectedTotals, "net")}</Text>
+            <Text style={styles.muted}>
+              {party.invoices.length} faktur · zapisane dokumenty KSeF, bez nierozstrzygniętych korekt
+            </Text>
             {direction === "received" && party.nip ? (
               <FreeListRow
                 icon="options-outline"
@@ -180,7 +201,14 @@ export function LocalCounterparties({
           Kontrahenci
         </Text>
         <Text style={styles.muted}>
-          Z zapisanych faktur KSeF · wszystkie okresy
+          Z zapisanych faktur KSeF · od stycznia 2026
+        </Text>
+        <Text style={styles.sectionTitle}>
+          {direction === "issued" ? "Łącznie wystawiono" : "Łącznie otrzymano"} · brutto po korektach
+        </Text>
+        <Text style={styles.amount}>{displayTotals(totalForVisibleParties)}</Text>
+        <Text style={styles.muted}>
+          {direction === "issued" ? "Rozpoznani klienci" : "Rozpoznani dostawcy"} · bez faktur nieprzypisanych i niekompletnych
         </Text>
         <View style={styles.segments}>
           {(
@@ -262,7 +290,7 @@ export function LocalCounterparties({
               direction === "issued" ? "person-outline" : "business-outline"
             }
             title={item.name ?? item.nip ?? "Kontrahent"}
-            subtitle={`${item.nip ? `NIP ${item.nip}` : "Brak NIP"} · Faktury: ${item.invoices.length}`}
+            subtitle={`${item.nip ? `NIP ${item.nip}` : "Brak NIP"} · Faktury: ${item.invoices.length} · Brutto: ${displayTotals(counterpartyCurrencyTotals(item.invoices))}`}
             onPress={() => {
               setSelected(item.id);
               setDocument(null);
