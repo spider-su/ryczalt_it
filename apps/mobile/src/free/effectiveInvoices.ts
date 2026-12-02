@@ -133,3 +133,8 @@ export function projectEffectiveInvoices(source: readonly KsefInvoice[], links: 
     unresolved: [...errors].map(([ksefId,reason])=>({ksefId,reason})),
   };
 }
+
+/** Sales use the effective sale date, not the issuance/correction date. Purchases retain issue-month grouping. */
+export function invoiceDisplayMonth(invoice: EffectiveInvoice): string {
+  return (invoice.direction === "issued" ? invoice.saleDate ?? invoice.issueDate : invoice.issueDate).slice(0, 7);
+}

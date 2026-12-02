@@ -1,5 +1,5 @@
 import type { InvoiceLedger, KsefInvoice } from "./invoiceLedger";
-import { projectEffectiveInvoices } from "./effectiveInvoices";
+import { projectEffectiveInvoices, invoiceDisplayMonth } from "./effectiveInvoices";
 
 export type MonthlyInvoiceSummary = {
   month: string;
@@ -23,7 +23,7 @@ export type MonthlyInvoiceSummary = {
 export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: Readonly<Record<string, string>> = {}): MonthlyInvoiceSummary {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Invalid month");
   const projection = projectEffectiveInvoices(ledger.invoices, links);
-  const invoices = projection.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
+  const invoices = projection.invoices.filter((invoice) => invoiceDisplayMonth(invoice) === month);
   const issued = invoices.filter((invoice) => invoice.direction === "issued");
   const received = invoices.filter((invoice) => invoice.direction === "received");
   const sum = (items: KsefInvoice[], field: "netMinor" | "vatMinor" | "grossMinor"): string | null =>

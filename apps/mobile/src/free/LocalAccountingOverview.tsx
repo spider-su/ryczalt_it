@@ -25,7 +25,7 @@ import { AnnualEarningsChart } from "./AnnualEarningsChart";
 import { annualEarnings } from "./annualEarnings";
 import { monthlyEarnings } from "./monthlyEarnings";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
-import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
+import { hasCorrectionAmounts, projectEffectiveInvoices, invoiceDisplayMonth } from "./effectiveInvoices";
 import { loadCorrectionLinks } from "./correctionLinks";
 import {
   loadTaxSettings,
@@ -405,19 +405,19 @@ export function LocalAccountingOverview({
     ? paymentLiability(calculate({ ...ledger, invoices: ledger.invoices.filter(invoice => invoice.kind !== "correction") }))
     : undefined;
   const monthly = projection.invoices.filter((invoice) =>
-    invoice.issueDate.startsWith(month),
+    invoiceDisplayMonth(invoice) === month,
   );
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const query = invoiceSearch.trim().toLocaleLowerCase("pl");
   const visible = monthly.filter(invoice => {
     if (direction !== "all" && invoice.direction !== direction) return false;
     const party = invoiceCounterparty(invoice);
-    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,party?.name,party?.nip,
+    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,invoice.saleDate,party?.name,party?.nip,
       money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
   });
   const syncedAt = ledger.synchronizedMonths?.[month];
   const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
-  const hasSourceInvoices = ledger.invoices.some((invoice) =>
+  const hasSourceInvoices = monthly.length > 0 || ledger.invoices.some((invoice) =>
     invoice.issueDate.startsWith(month),
   );
   const syncLabel = syncing
@@ -888,7 +888,7 @@ export function LocalAccountingOverview({
                                     (invoice.direction === "issued" ? "Sprzedaż" : "Zakup")}
                                 </Text>
                                 <Text style={styles.muted}>
-                                  {invoice.issueDate}
+                                  {invoice.direction === "issued" ? invoice.saleDate ?? invoice.issueDate : invoice.issueDate}
                                   {invoice.invoiceNumber
                                     ? invoice.direction === "issued"
                                       ? " · Sprzedaż"
@@ -922,6 +922,7 @@ export function LocalAccountingOverview({
                             {open ? (
                               <>
                                 <Text selectable style={styles.muted}>KSeF: {invoice.lastDocumentKsefId}</Text>
+                                {invoice.saleDate && invoice.saleDate !== invoice.issueDate ? <Text style={styles.muted}>Data wystawienia: {invoice.issueDate} · Data sprzedaży: {invoice.saleDate}</Text> : null}
                                 {invoice.correctionCount ? (
                                   <Text style={styles.muted}>
                                     Ostatnia korekta:{" "}
