@@ -48,7 +48,7 @@ import type { MonthLiability } from "./monthlyPaymentStatus";
 import { freeColors as c } from "./freePalette";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
-import { formatMinorUnits as money } from "../utils/money";
+import { formatMinorUnitsSummary as money } from "../utils/money";
 import { invoiceCounterparty } from "./counterpartyDirectory";
 
 export function monthOffset(month: string, delta: number): string {

@@ -20,3 +20,9 @@ export function formatMinorUnits(minor: string, currency: string): string {
   const absolute = value < 0n ? -value : value;
   return `${value < 0n ? "−" : ""}${(absolute / 100n).toLocaleString("pl-PL")},${(absolute % 100n).toString().padStart(2, "0")} ${currency}`;
 }
+
+/** Compact presentation consistent with ryczalt formatPlnSummary: omit only zero groszy. */
+export function formatMinorUnitsSummary(minor: string, currency: string): string {
+  const exact = formatMinorUnits(minor, currency);
+  return BigInt(minor) % 100n === 0n ? exact.replace(/,00(?= )/, "") : exact;
+}
