@@ -1,4 +1,5 @@
 import { DOMParser } from "@xmldom/xmldom";
+type XmlElement = NonNullable<ReturnType<DOMParser["parseFromString"]>["documentElement"]>;
 import * as FS from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import type { InvoiceDirection } from "./invoiceLedger";
@@ -45,9 +46,9 @@ export function parseIncompleteKsefInvoice(
       !root.namespaceURI?.startsWith("http://crd.gov.pl/wzor/"))
     throw new Error("Unsupported KSeF schema");
   const ns = root.namespaceURI;
-  const element = (parent: Element, name: string) =>
+  const element = (parent: XmlElement, name: string) =>
     parent.getElementsByTagNameNS(ns, name)[0];
-  const text = (parent: Element, name: string) => element(parent, name)?.textContent?.trim() || undefined;
+  const text = (parent: XmlElement, name: string) => element(parent, name)?.textContent?.trim() || undefined;
   const taxpayer = element(root, direction === "issued" ? "Podmiot1" : "Podmiot2");
   if (!taxpayer || text(taxpayer, "NIP") !== nip) throw new Error("Invoice taxpayer mismatch");
   const fa = element(root, "Fa");
