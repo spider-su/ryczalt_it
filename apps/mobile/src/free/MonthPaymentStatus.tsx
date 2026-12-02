@@ -7,9 +7,9 @@ import { inferMonthPaid, loadObligationMarks, saveObligationMarks, loadMonthPaym
 import { taxDeadline } from "./taxDeadlines";
 import { reconcileMonthEndReminders } from "./MonthEndReminderSettings";
 import { formatMinorUnitsSummary as money } from "../utils/money";
-type Props={nip:string;month:string;currentMonth:string;summaryOnly?:boolean;liability?:MonthLiability;beforeCorrections?:MonthLiability};
+type Props={nip:string;month:string;currentMonth:string;summaryOnly?:boolean;onChanged?:()=>void;liability?:MonthLiability;beforeCorrections?:MonthLiability};
 const keys=["pit","vat","zus"] as const;
-export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,liability,beforeCorrections}:Props){
+export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,onChanged,liability,beforeCorrections}:Props){
  const [marks,setMarks]=useState<ObligationMarks|null>(null);
  const [legacy,setLegacy]=useState(false);
  const [busy,setBusy]=useState(false);
@@ -34,7 +34,7 @@ export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,liability
     const updated=await loadObligationMarks(nip,month);
     if(updated[key]!==undefined)delete updated[key];else if(amount!==undefined)updated[key]=amount;
     await saveObligationMarks(nip,month,updated);return updated;
-   });setMarks(next);
+   });setMarks(next);onChanged?.();
    void reconcileMonthEndReminders(nip).catch(()=>undefined);
   }catch{setError("Nie można zapisać płatności.");}finally{writing.current=false;setBusy(false);}
  }

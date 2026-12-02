@@ -46,7 +46,8 @@ import { loadKsefCredentialMetadata } from "./ksefCredentials";
 import { useNetworkState } from "expo-network";
 import { sourceReview } from "./ksefTaxEntries";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
-import type { MonthLiability } from "./monthlyPaymentStatus";
+import { loadObligationMarks, type ObligationMarks, type MonthLiability } from "./monthlyPaymentStatus";
+import { upcomingPayments } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
@@ -109,6 +110,17 @@ export function LocalAccountingOverview({
   const [showFacts, setShowFacts] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [factsRevision, setFactsRevision] = useState(0);
+  const [paymentRevision,setPaymentRevision]=useState(0);
+  const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
+  useEffect(()=>{
+    let live=true;
+    setPaymentHistory(null);
+    const periods=monthsSince2026(latestMonth);
+    void Promise.all(periods.map(async m=>[m,await loadObligationMarks(nip,m)] as const))
+      .then(rows=>{if(live)setPaymentHistory(Object.fromEntries(rows));})
+      .catch(()=>{if(live)setPaymentHistory(null);});
+    return()=>{live=false;};
+  },[nip,latestMonth,paymentRevision,settingsRevision]);
   const scroll = useRef<ScrollView>(null);
   const offsets = useRef<Record<AccountingMode, number>>({
     home: 0,
@@ -235,7 +247,7 @@ export function LocalAccountingOverview({
     void Promise.all(
       months.map(async (m) => ({
         month: m,
-        facts: m <= month ? await loadMonthlyTaxFacts(nip, m) : null,
+        facts: await loadMonthlyTaxFacts(nip, m),
         reviews: await loadMonthInvoiceReviews(nip, m),
       })),
     )
@@ -367,6 +379,12 @@ export function LocalAccountingOverview({
       vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
   }
   const liability = paymentLiability(estimate);
+  const nextPayments=useMemo(()=>{
+    if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError)return null;
+    const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]??{},
+      estimate:estimateCompleteTaxes(ledger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)}));
+    return upcomingPayments(periods,latestMonth,new Date());
+  },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const beforeCorrections = liability && projection.invoices.some(invoice => invoice.correctionCount > 0) &&
     (mode === "home" || mode === "taxes")
     ? paymentLiability(calculate({ ...ledger, invoices: ledger.invoices.filter(invoice => invoice.kind !== "correction") }))
@@ -626,6 +644,7 @@ export function LocalAccountingOverview({
                         month={month}
                         currentMonth={latestMonth}
                         liability={liability}
+                        onChanged={()=>setPaymentRevision(v=>v+1)}
                         beforeCorrections={beforeCorrections}
                         summaryOnly
                       />
@@ -633,6 +652,18 @@ export function LocalAccountingOverview({
                         label="Zobacz rozliczenie"
                         onPress={() => onNavigate("taxes")}
                       />
+                    </View>
+                    <View style={styles.card}>
+                      <Text style={styles.title}>Najbliższe płatności i zadania</Text>
+                      <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
+                      {nextPayments===null?<Text style={styles.muted}>Wczytywanie lub brak danych płatności.</Text>:nextPayments.length===0?<Text style={styles.muted}>Brak wykazanych płatności w tym okresie.</Text>:nextPayments.map(item=><Pressable key={item.month+item.key} accessibilityRole="button"
+                        onPress={()=>{onMonthChange(item.month);onNavigate("taxes");}} style={styles.taxRow}>
+                        <View style={styles.rowText}><Text style={styles.title}>{item.key==="pit"?"Ryczałt":item.key.toUpperCase()} · {item.month}</Text>
+                        <Text style={item.overdue?styles.review:styles.muted}>{item.overdue?"Termin minął · ":""}{item.due.toLocaleDateString("pl-PL")}</Text></View>
+                        <Text style={styles.amount}>{item.amountMinor===null?"Do ustalenia":money(item.amountMinor,"zł")}</Text>
+                      </Pressable>)}
+                      <Text style={styles.muted}>Wystaw faktury sprzedaży · {new Date(Number(latestMonth.slice(0,4)),Number(latestMonth.slice(5)),0).toLocaleDateString("pl-PL")}</Text>
+                      <Text style={styles.muted}>Starsze miesiące bez potwierdzeń traktowane są jako opłacone zgodnie z przyjętym założeniem.</Text>
                     </View>
                     <View style={styles.card}>
                       <Text style={styles.title}>Faktury — podsumowanie netto</Text>
@@ -933,6 +964,7 @@ export function LocalAccountingOverview({
                       month={month}
                       currentMonth={latestMonth}
                       liability={liability}
+                        onChanged={()=>setPaymentRevision(v=>v+1)}
                       beforeCorrections={beforeCorrections}
                     />
                     {settingsError ? (
