@@ -94,12 +94,12 @@ describe("local counterparty directory", () => {
   it("keeps currencies separate and excludes earlier history", () => {
     const invoices = projectEffectiveInvoices([
       sale,
-      { ...sale, ksefId: "EUR", currency: "EUR", grossMinor: "4000", netMinor: "3000", averageGrossMinor: "4000", vatMinor: "1000" },
+      { ...sale, ksefId: "EUR", currency: "EUR", grossMinor: "4000", netMinor: "3000", vatMinor: "1000" },
       { ...sale, ksefId: "OLD", issueDate: "2025-12-31" },
     ]).invoices;
     expect(counterpartyCurrencyTotals(invoices)).toEqual([
       { currency: "PLN", invoiceCount: 1, grossMinor: "12300", netMinor: "10000", averageGrossMinor: "12300" },
-      { currency: "EUR", invoiceCount: 1, grossMinor: "4000", netMinor: "3000" },
+      { currency: "EUR", invoiceCount: 1, grossMinor: "4000", netMinor: "3000", averageGrossMinor: "4000" },
     ]);
   });
 
