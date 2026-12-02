@@ -478,7 +478,10 @@ export function LocalAccountingOverview({
         )
       : "—";
   const taxRows = (
-    <View style={styles.card}>
+    <View style={styles.heroCard}>
+      <Text style={styles.muted}>Podatki i składki razem</Text>
+      <Text style={styles.total}>{total}</Text>
+      <View style={styles.detailDivider}/>
       {values.map(([label, value]) => (
         <View key={label} style={styles.taxRow}>
           <View style={styles.rowText}>
@@ -1034,6 +1037,7 @@ export function LocalAccountingOverview({
                     />
                     {showBreakdown ? (
                       <View style={styles.card}>
+                        <Text style={styles.title}>Faktury i VAT</Text>
                         <Text style={styles.muted}>
                           KSeF: {summary.issuedCount} sprzedaży,{" "}
                           {summary.receivedCount} zakupów
@@ -1065,10 +1069,14 @@ export function LocalAccountingOverview({
                         </Text>
                         {estimate.breakdown ? (
                           <>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Przychód i ryczałt</Text>
                             <Text style={styles.muted}>Przychód KSeF: {money(estimate.breakdown.ksefRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor, "zł")}</Text>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Składki ZUS</Text>
                             <Text style={styles.muted}>Przychód bieżącego roku po składkach (informacyjnie): {money(estimate.breakdown.zusRevenueBaseMinor, "zł")}</Text>
                             <Text style={styles.muted}>
                               Podstawa wyboru progu: {estimate.breakdown.healthBandSource === "priorYear"
@@ -1078,6 +1086,8 @@ export function LocalAccountingOverview({
                             <Text style={styles.muted}>Próg ZUS: {estimate.breakdown.healthBand === "HIGH" ? "powyżej 300 000 zł" : estimate.breakdown.healthBand === "MEDIUM" ? "60 000–300 000 zł" : "do 60 000 zł"}</Text>
                             <Text style={styles.muted}>Składka zdrowotna należna: {money(estimate.breakdown.healthDueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składka zdrowotna zapłacona / przyjęta: {money(estimate.breakdown.healthPaidMinor, "zł")}</Text>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Podstawa opodatkowania</Text>
                             <Text style={styles.muted}>Odliczenie zdrowotne PIT: {money(estimate.breakdown.healthDeductionMinor, "zł")}</Text>
                             <Text style={styles.muted}>Podstawa PIT: {estimate.breakdown.taxableBasePln} zł</Text>
                           </>
@@ -1174,6 +1184,7 @@ const styles = StyleSheet.create({
   metric: { flex: 1, minWidth: 120, gap: ui.space.xs, padding: ui.space.md, backgroundColor: c.surfaceMuted, borderRadius: ui.radius.control },
   metricAmount: { fontSize: 19, fontWeight: "700", color: c.text, fontVariant: ["tabular-nums"] },
   heroAmount: { fontSize: 34 },
+  detailDivider: { height: 1, backgroundColor: c.border, marginVertical: ui.space.sm },
   title: { fontSize: 16, fontWeight: "700", color: c.text },
   muted: { color: c.secondary, lineHeight: 20 },
   notice: {
