@@ -870,17 +870,15 @@ export function LocalAccountingOverview({
                               }
                             >
                               <Ionicons
-                                name="document-text-outline"
-                                size={20}
-                                color={c.accent}
+                                name={invoice.direction === "issued" ? "arrow-up-circle-outline" : "arrow-down-circle-outline"}
+                                size={26}
+                                color={invoice.direction === "issued" ? c.success : c.secondary}
                                 accessible={false}
                               />
                               <View style={styles.rowText}>
                                 <Text style={styles.title}>
-                                  {invoice.invoiceNumber ??
-                                    (invoice.direction === "issued"
-                                      ? "Sprzedaż"
-                                      : "Zakup")}
+                                  {party?.name ?? party?.nip ?? invoice.invoiceNumber ??
+                                    (invoice.direction === "issued" ? "Sprzedaż" : "Zakup")}
                                 </Text>
                                 <Text style={styles.muted}>
                                   {invoice.issueDate}
@@ -893,9 +891,7 @@ export function LocalAccountingOverview({
                                     ? " · Po korekcie"
                                     : ""}
                                 </Text>
-                                <Text style={styles.muted} numberOfLines={1}>
-                                  KSeF: {invoice.lastDocumentKsefId}
-                                </Text>
+                                {invoice.invoiceNumber ? <Text style={styles.muted} numberOfLines={1}>{invoice.invoiceNumber}</Text> : null}
                                 <Text
                                   style={
                                     ready
@@ -918,6 +914,7 @@ export function LocalAccountingOverview({
                             </Pressable>
                             {open ? (
                               <>
+                                <Text selectable style={styles.muted}>KSeF: {invoice.lastDocumentKsefId}</Text>
                                 {invoice.correctionCount ? (
                                   <Text style={styles.muted}>
                                     Ostatnia korekta:{" "}
