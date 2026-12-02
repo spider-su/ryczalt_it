@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Switch, Text, View } from "react-native";
 import * as FS from "expo-file-system/legacy";
 import * as Notifications from "expo-notifications";
 import { localTaxReminderDates } from "./taxDeadlines";
@@ -100,9 +100,7 @@ export function MonthEndReminderSettings({nip}:{nip:string}) {
   return <View style={{gap:12}}>
     <Text style={{color:c.text,fontWeight:"700",fontSize:18}}>Przypomnienie o fakturach</Text>
     <Text style={{color:c.secondary}}>Ostatni dzień każdego miesiąca o 09:00 (czas lokalny urządzenia). Powiadomienie przypomina o wystawieniu faktur sprzedaży i sprawdzeniu rozliczeń. Nie wystawia faktur automatycznie. Dodatkowo przypomina o sprawdzeniu PIT, VAT i ZUS trzy dni przed terminem płatności.</Text>
-    <Pressable accessibilityRole="button" disabled={busy || Platform.OS !== "android"} onPress={()=>void toggle()} style={{padding:14,backgroundColor:c.accentSoft,borderRadius:12,opacity:busy?0.5:1}}>
-      <Text style={{color:c.accent,fontWeight:"700"}}>{enabled?"Wyłącz przypomnienia":"Włącz przypomnienia"}</Text>
-    </Pressable>
+    <View style={{flexDirection:"row",alignItems:"center",gap:12,padding:16,backgroundColor:c.surface,borderRadius:16,borderWidth:1,borderColor:c.border}}><Text style={{flex:1,color:c.text,fontWeight:"600"}}>Powiadomienia lokalne</Text><Switch accessibilityLabel="Powiadomienia lokalne" value={enabled} disabled={busy||Platform.OS!=="android"} onValueChange={()=>void toggle()} trackColor={{true:c.accent,false:c.border}}/></View>
     {error?<Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text>:null}
   </View>;
 }
