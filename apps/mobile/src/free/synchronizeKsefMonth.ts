@@ -179,12 +179,20 @@ export async function synchronizeKsefMonth(
           } catch (reason) {
             const message = reason instanceof Error ? reason.message : "błąd";
             // A partial document is diagnostic only, never an accounting input.
+            let preview: ReturnType<typeof parseIncompleteKsefInvoice>;
             try {
-              const preview = parseIncompleteKsefInvoice(xml, ref.ksefNumber, nip, direction, message);
-              await whileActive(() => saveIncompleteKsefInvoice(nip, month, preview));
+              preview = parseIncompleteKsefInvoice(xml, ref.ksefNumber, nip, direction, message);
             } catch {
-              // Invalid XML or mismatched taxpayer is unsafe even for display.
+              // Never extract fields from a malformed or mismatched source.
+              // The authenticated KSeF listing still supplies an official ID.
+              preview = {
+                ksefId: ref.ksefNumber,
+                direction,
+                ...(ref.invoiceNumber ? { invoiceNumber: ref.invoiceNumber } : {}),
+                reason: message,
+              };
             }
+            await whileActive(() => saveIncompleteKsefInvoice(nip, month, preview));
             failures.push(`${ref.ksefNumber}: Parsowanie XML: ${message}`);
           }
         }
