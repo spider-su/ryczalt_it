@@ -3,6 +3,7 @@
  * A caller must supply a freshly authenticated access token.
  */
 import { assertKsefAvailable, registerKsefRateLimit } from "./ksefRateLimit";
+import { paceKsefRequest } from "./ksefRequestPacer";
 export interface KsefInvoiceReference {
   ksefNumber: string;
   invoiceNumber: string;
@@ -19,10 +20,13 @@ function nonEmpty(value: unknown): string {
   return value;
 }
 export class KsefInvoiceReader {
-  constructor(private readonly transport: typeof fetch = fetch) {}
+  constructor(private readonly transport: typeof fetch = fetch, private readonly paced = false, private readonly beforeRequest?: () => Promise<void>) {}
   private async request(path: string, token: string, body?: unknown): Promise<Response> {
     if (!token) throw new Error("KSeF authentication required");
     for (let attempt = 0; attempt < 3; attempt++) {
+      assertKsefAvailable();
+      if (this.paced) await paceKsefRequest(body === undefined ? "xml" : "metadata");
+      await this.beforeRequest?.();
       assertKsefAvailable();
       let response: Response;
       try {

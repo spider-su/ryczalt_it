@@ -27,10 +27,14 @@ export function monthsToSynchronize(
   return months;
 }
 
+export const HISTORICAL_MONTH_DELAY_MS = 60_000;
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 let active = false;
 export async function synchronizeKsefHistory(
   nip: string,
   onProgress?: (current: number, total: number, month: string) => void,
+  delay: (ms: number) => Promise<void> = wait,
+  onWaiting?: (month: string) => void,
 ): Promise<void> {
   if (active) throw new Error("Synchronization already in progress");
   active = true;
@@ -43,12 +47,19 @@ export async function synchronizeKsefHistory(
     const legacy = ledger.invoices.filter(i => (i.direction === "received" && !i.sellerNip) || needsBuyerIdentity(i) ||
         (i.kind === "correction" && (!i.correctionMetadataChecked || unresolved.has(i.ksefId))))
       .map(i => i.issueDate.slice(0, 7));
-    const months = monthsToSynchronize(ledger.synchronizedMonths ?? {}, currentMonth, legacy);
+    const months = monthsToSynchronize(ledger.synchronizedMonths ?? {}, currentMonth, legacy).reverse();
     const failures: string[] = [];
-    const session: { accessToken?: string } = {};
+    const session: { accessToken?: string; paced?: boolean } = {};
     for (let index = 0; index < months.length; index++) {
       const target = months[index];
       if (!target) throw new Error("Missing synchronization period");
+      if (target !== currentMonth) {
+        onWaiting?.(target);
+        await delay(HISTORICAL_MONTH_DELAY_MS);
+        // A historical run can span many minutes; do not reuse an old access token across months.
+        delete session.accessToken;
+      }
+      session.paced = target !== currentMonth;
       onProgress?.(index + 1, months.length, target);
       try { await synchronizeKsefMonth(nip, target, session); }
       catch (reason) { rethrowKsefRateLimit(reason); delete session.accessToken; failures.push(`${target}: ${reason instanceof Error ? reason.message : String(reason)}`); }

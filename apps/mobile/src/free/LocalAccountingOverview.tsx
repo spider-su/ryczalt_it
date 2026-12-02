@@ -270,6 +270,8 @@ export function LocalAccountingOverview({
     try {
       await synchronizeKsefHistory(nip, (current, total, target) =>
         setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
+        undefined,
+        target => setSyncProgress(`Import historii w tle: oczekiwanie na ${target} (1 min).`),
       );
       const completed = { completedAt: new Date().toISOString() };
       await writeKsefSyncState(nip, completed);
