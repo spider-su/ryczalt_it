@@ -443,7 +443,7 @@ export function LocalAccountingOverview({
           <View style={styles.rowText}>
             <Text style={styles.title}>{label}</Text>
             <Text style={styles.muted}>
-              {value === undefined ? "Wymaga danych" : estimate.provisional?.length ? "Wstępny szacunek" : "Szacunek"}
+              {value === undefined ? "Wymaga danych" : estimate.provisional?.length || (label === "ZUS" && estimate.independentZus) || (label === "VAT" && estimate.vatOnly) ? "Wstępny szacunek" : "Szacunek"}
             </Text>
           </View>
           <Text

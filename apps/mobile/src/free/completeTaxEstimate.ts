@@ -10,6 +10,7 @@ import type { SupplierVatRules } from "./purchaseVatRules";
 import { ksefTaxEntries } from "./ksefTaxEntries";
 import { calculateNativeMonth } from "./tax/monthly";
 import { roundWholePln } from "./tax/ryczalt";
+import { calculateVat } from "./tax/vat";
 import { calculateZus, healthBand } from "./tax/zus";
 
 export type CompleteTaxEstimate = {
@@ -20,6 +21,8 @@ export type CompleteTaxEstimate = {
   vatPayablePln?: string;
   vatCarryForwardPln?: string;
   zusPayableMinor?: string;
+  independentZus?: boolean;
+  vatOnly?: boolean;
   breakdown?: {
     ksefRevenueMinor: string;
     recognizedRevenueMinor: string;
@@ -64,8 +67,32 @@ export function estimateCompleteTaxes(
     };
   const missing: string[] = [];
   const entries = ksefTaxEntries(ledger, target, reviews, supplierVatRules, correctionLinks);
-  if (entries.missing.length) return { missing: entries.missing };
+  // The simplified prior-year health band and insurance settings determine
+  // ZUS due independently of invoice coverage or evidence of actual payments.
+  const selected = settingsForMonth(settingsHistory, target);
+  const independent = selected && selected.jdgActive !== undefined && selected.qualifyingUop !== undefined &&
+    selected.voluntarySickness !== undefined ? calculateZus({
+      jdgActive:selected.jdgActive, qualifyingUop:selected.qualifyingUop,
+      voluntarySickness:selected.voluntarySickness, zusRegime:"JDG", ytdRyczaltRevenueMinor:0n,
+      explicitHealthBand:BigInt(selected.priorYearRevenueMinor || "0") > 0n ? healthBand(BigInt(selected.priorYearRevenueMinor)) : "HIGH",
+    }) : undefined;
+  const partial = (reasons: string[]): CompleteTaxEstimate => ({
+    missing:reasons,
+    ...(independent ? {zusPayableMinor:independent.totalMinor.toString(), independentZus:true} : {}),
+  });
+  if (entries.missing.length) return partial(entries.missing);
   const assumptions: string[] = [];
+  // VAT does not depend on paid ZUS. Keep the same strict coverage and
+  // correction checks as the complete estimate before publishing a VAT result.
+  let vatOnly: ReturnType<typeof calculateVat> | undefined;
+  if (settingsForMonth(settingsHistory,"2026-01") && monthsSince2026(target).every(m => Boolean(ledger.synchronizedMonths?.[m] && settingsForMonth(settingsHistory,m)))) {
+    let credit = roundWholePln(BigInt(settingsForMonth(settingsHistory,"2026-01")!.openingVatMinor));
+    for (const month of monthsSince2026(target)) {
+      const row = entries.months.get(month);
+      vatOnly = calculateVat({outputBeforeCorrections:row?.outputVat??0n,salesCorrections:0n,deductibleInput:row?.inputVat??0n,adjustments:0n,carryForward:credit*100n});
+      credit = vatOnly.carryForward;
+    }
+  }
   const provisional = [...entries.provisional];
   let breakdown: CompleteTaxEstimate["breakdown"];
   const today = new Date();
@@ -203,7 +230,9 @@ export function estimateCompleteTaxes(
   }
   if (missing.length || !result) {
     return {
-      missing: missing.length ? missing : ["Brak wyniku rozliczenia"],
+      ...partial(missing.length ? missing : ["Brak wyniku rozliczenia"]),
+      ...(vatOnly ? {vatPayablePln:vatOnly.payable.toString(),vatCarryForwardPln:vatOnly.carryForward.toString(),vatOnly:true} : {}),
+      ...(provisional.length ? {provisional} : {}),
     };
   }
   return {
