@@ -6,8 +6,10 @@ import type { EffectiveInvoice } from "./effectiveInvoices";
 import { saveInvoiceReview, type InvoiceReview } from "./monthlyInvoiceReview";
 import { deductiblePurchaseVat, vatCategory, type SupplierVatRules } from "./purchaseVatRules";
 
+import { formatMinorUnitsSummary } from "../utils/money";
+
 function pln(minor: bigint): string {
-  return `${minor / 100n},${(minor % 100n).toString().padStart(2, "0")} PLN`;
+  return formatMinorUnitsSummary(minor.toString(), "PLN");
 }
 export function InvoiceReviewEditor({ nip, invoice, review, supplierRules, onSaved }: {
   nip: string; invoice: KsefInvoice | EffectiveInvoice; review?: InvoiceReview;
