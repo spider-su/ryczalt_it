@@ -52,6 +52,7 @@ import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { loadObligationMarks, type ObligationMarks, type MonthLiability } from "./monthlyPaymentStatus";
 import { upcomingPayments } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
+import { freeUi as ui } from "./freeUi";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
 import { taxFormSuggestions, copyableAmount } from "./taxFormSuggestions";
@@ -612,7 +613,7 @@ export function LocalAccountingOverview({
             ) : null}
             {loadedNip === nip && !loadError ? (
               <>
-                <View
+                {mode !== "home" ? (<View
                   style={[
                     styles.notice,
                     !syncedAt || syncError ? styles.warning : styles.ready,
@@ -626,11 +627,13 @@ export function LocalAccountingOverview({
                       {syncError}
                     </Text>
                   ) : null}
-                </View>
+                </View>) : null}
                 {mode === "home" ? (
                   <>
-                    <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
-                    <Button label={showForecast?"Ukryj kalkulator B2B":"Kalkulator B2B"} onPress={()=>setShowForecast(v=>!v)}/>
+                    <View style={styles.quickActions}>
+                      <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
+                      <Button label={showForecast?"Ukryj kalkulator B2B":"Kalkulator B2B"} onPress={()=>setShowForecast(v=>!v)}/>
+                    </View>
                     {showForecast?<View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>:null}
                     {annualView?<View style={styles.card}>
                       <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
@@ -648,8 +651,8 @@ export function LocalAccountingOverview({
                       </Pressable>)}</>:<Text style={styles.muted}>Wczytywanie danych roku lub brak konfiguracji.</Text>}
                     </View>:null}
                     {!annualView?<View style={styles.heroCard}>
-                      <Text style={styles.title}>Szacunkowo na rękę</Text>
-                      <Text style={styles.total}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
+                      <Text style={styles.muted}>Szacunkowo na rękę</Text>
+                      <Text style={[styles.total, styles.heroAmount, earnings && earnings.remaining < 0n ? styles.error : earnings ? styles.approved : null]}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
                       <Text style={styles.muted}>{earnings ? "Faktury brutto minus zakupy i szacowane podatki. To nie jest saldo konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
                       {earnings ? <View style={{gap:4}}>
                         {([["Sprzedaż brutto",earnings.sales],["Zakupy brutto",earnings.costs],["VAT",earnings.vat],["Ryczałt",earnings.pit],["ZUS",earnings.zus]] as const).map(([label,amount])=><View key={label} style={styles.taxRow}>
@@ -683,6 +686,21 @@ export function LocalAccountingOverview({
                         onPress={() => onNavigate("taxes")}
                       />
                     </View>:null}
+                    <View
+                  style={[
+                    styles.notice,
+                    !syncedAt || syncError ? styles.warning : styles.ready,
+                  ]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Text style={styles.title}>{syncLabel}</Text>
+                  <Text style={styles.muted}>{syncDetail}</Text>
+                  {syncError ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {syncError}
+                    </Text>
+                  ) : null}
+                </View>
                     <View style={styles.card}>
                       <Text style={styles.title}>Najbliższe płatności i zadania</Text>
                       <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
@@ -697,8 +715,10 @@ export function LocalAccountingOverview({
                     </View>
                     <View style={styles.card}>
                       <Text style={styles.title}>Faktury — podsumowanie netto</Text>
-                      <Text style={styles.muted}>Sprzedaż: {summary.issuedCount} · {summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text>
-                      <Text style={styles.muted}>Zakupy: {summary.receivedCount} · {summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text>
+                      <View style={styles.quickActions}>
+                        <View style={styles.metric}><Text style={styles.muted}>Sprzedaż · {summary.issuedCount}</Text><Text style={styles.metricAmount}>{summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text></View>
+                        <View style={styles.metric}><Text style={styles.muted}>Zakupy · {summary.receivedCount}</Text><Text style={styles.metricAmount}>{summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text></View>
+                      </View>
                       {!syncedAt ? <Text style={styles.review}>Import niepełny — widoczne tylko zapisane faktury.</Text> : null}
                     </View>
                     {settingsError ? (
@@ -1152,13 +1172,17 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textTransform: "capitalize",
   },
-  heading: { fontSize: 26, fontWeight: "700", color: c.text },
+  heading: { ...ui.type.title, color: c.text },
+  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: ui.space.sm },
+  metric: { flex: 1, minWidth: 120, gap: ui.space.xs, padding: ui.space.md, backgroundColor: c.surfaceMuted, borderRadius: ui.radius.control },
+  metricAmount: { fontSize: 19, fontWeight: "700", color: c.text, fontVariant: ["tabular-nums"] },
+  heroAmount: { fontSize: 34 },
   title: { fontSize: 16, fontWeight: "700", color: c.text },
   muted: { color: c.secondary, lineHeight: 20 },
   notice: {
     gap: 4,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: ui.radius.control,
+    padding: ui.space.md,
     backgroundColor: c.infoSoft,
   },
   warning: { backgroundColor: c.warningSoft },
@@ -1172,8 +1196,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   heroCard: {
-    padding: 14,
-    gap: 8,
+    padding: ui.space.lg,
+    gap: ui.space.sm,
     borderWidth: 1,
     borderColor: c.border,
     borderRadius: 16,
