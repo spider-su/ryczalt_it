@@ -20,12 +20,13 @@ function nonEmpty(value: unknown): string {
   return value;
 }
 export class KsefInvoiceReader {
-  constructor(private readonly transport: typeof fetch = fetch, private readonly paced = false, private readonly beforeRequest?: () => Promise<void>) {}
+  constructor(private readonly transport: typeof fetch = fetch, private readonly paced = false, private readonly beforeRequest?: () => Promise<void>, private readonly pace?: (kind: "xml" | "metadata") => Promise<void>) {}
   private async request(path: string, token: string, body?: unknown): Promise<Response> {
     if (!token) throw new Error("KSeF authentication required");
     for (let attempt = 0; attempt < 3; attempt++) {
       assertKsefAvailable();
-      if (this.paced) await paceKsefRequest(body === undefined ? "xml" : "metadata");
+      if (this.pace) await this.pace(body === undefined ? "xml" : "metadata");
+      else if (this.paced) await paceKsefRequest(body === undefined ? "xml" : "metadata");
       await this.beforeRequest?.();
       assertKsefAvailable();
       let response: Response;

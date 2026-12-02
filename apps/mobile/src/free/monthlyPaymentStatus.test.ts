@@ -62,3 +62,14 @@ describe("month payment status", () => {
     expect(await loadManualMonthPaid("1111111111", "2026-07")).toBe(true);
   });
 });
+
+describe("individual obligation confirmations",()=>{
+ it("migrates recorded legacy amounts and allows independent undo",async()=>{
+  const {loadObligationMarks,saveObligationMarks}=await import("./monthlyPaymentStatus");
+  await saveManualMonthPaid("1111111111","2026-09",true,{pit:"100",vat:"200",zus:"300"});
+  expect(await loadObligationMarks("1111111111","2026-09")).toEqual({pit:"100",vat:"200",zus:"300"});
+  await saveObligationMarks("1111111111","2026-09",{vat:"200"});
+  expect(await loadObligationMarks("1111111111","2026-09")).toEqual({vat:"200"});
+  expect(await loadObligationMarks("2222222222","2026-09")).toEqual({});
+ });
+});

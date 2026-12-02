@@ -11,6 +11,8 @@ export type MonthlyInvoiceSummary = {
   issuedVatPlnMinor: string | null;
   receivedNetPlnMinor: string | null;
   receivedVatPlnMinor: string | null;
+  issuedGrossPlnMinor: string | null;
+  receivedGrossPlnMinor: string | null;
 };
 
 /**
@@ -24,7 +26,7 @@ export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: 
   const invoices = projection.invoices.filter((invoice) => invoice.issueDate.startsWith(month));
   const issued = invoices.filter((invoice) => invoice.direction === "issued");
   const received = invoices.filter((invoice) => invoice.direction === "received");
-  const sum = (items: KsefInvoice[], field: "netMinor" | "vatMinor"): string | null =>
+  const sum = (items: KsefInvoice[], field: "netMinor" | "vatMinor" | "grossMinor"): string | null =>
     projection.unresolved.length || items.some((invoice) => invoice.currency !== "PLN") ? null :
       items.reduce((total, invoice) => total + BigInt(invoice[field]), 0n).toString();
   return {
@@ -37,5 +39,7 @@ export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: 
     issuedVatPlnMinor: sum(issued, "vatMinor"),
     receivedNetPlnMinor: sum(received, "netMinor"),
     receivedVatPlnMinor: sum(received, "vatMinor"),
+    issuedGrossPlnMinor: sum(issued, "grossMinor"),
+    receivedGrossPlnMinor: sum(received, "grossMinor"),
   };
 }

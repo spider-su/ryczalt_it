@@ -18,7 +18,7 @@ import {
   invoiceCounterparty,
   localCounterparties,
 } from "./counterpartyDirectory";
-import { formatMinorUnits } from "../utils/money";
+import { formatMinorUnitsSummary as formatMinorUnits } from "../utils/money";
 
 type Props = {
   invoices: readonly EffectiveInvoice[];

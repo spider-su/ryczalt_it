@@ -175,6 +175,8 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
   const result=estimateCompleteTaxes({...ledger,synchronizedMonths:{"2026-02":"2026-03-01T10:00:00Z"}},[cfg],"2026-02",facts,reviews);
   expect(result.pitPayablePln).toBeUndefined();
   expect(result.missing[0]).toContain("2026-01");
+  expect(result.zusPayableMinor).toBe("228664");
+  expect(result.vatPayablePln).toBeUndefined();
  });
 
  it("assumes prior months were paid without requiring a month-by-month form",()=>{
@@ -197,6 +199,8 @@ describe("sequential offline PIT VAT ZUS integration",()=>{
     vi.setSystemTime(new Date("2026-02-10T12:00:00Z"));
     const result=estimateCompleteTaxes(ledger,[cfg],"2026-02",{"2026-01":facts["2026-01"]},reviews);
     expect(result.missing[0]).toContain("zapłacone składki");
+    expect(result).toMatchObject({vatPayablePln:"2300",zusPayableMinor:"228664",independentZus:true,vatOnly:true});
+    expect(result.pitPayablePln).toBeUndefined();
   } finally { vi.useRealTimers(); }
  });
 });

@@ -3,6 +3,7 @@ import { assertKsefAvailable, rethrowKsefRateLimit } from "./ksefRateLimit";
 import { KsefAuthClient } from "./ksefAuth";
 import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { getKsefTokenForAuthentication } from "./ksefCredentials";
+import { paceDurableKsef } from "./durableKsefPacing";
 import { KsefInvoiceReader } from "./ksefInvoiceReader";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
 import { parseIncompleteKsefInvoice, saveIncompleteKsefInvoice, removeIncompleteKsefInvoice } from "./incompleteKsefInvoices";
@@ -51,7 +52,7 @@ export async function synchronizeKsefMonth(
       if (session) session.accessToken = accessToken;
     }
     const auth = { accessToken };
-    const reader = new KsefInvoiceReader(fetch, session?.paced ?? false, () => whileActive(async () => {}));
+    const reader = new KsefInvoiceReader(fetch, false, () => whileActive(async () => {}), session?.paced ? kind => paceDurableKsef(nip,kind) : undefined);
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
     const nextMonth = new Date(Date.UTC(year, monthNumber, 1))
