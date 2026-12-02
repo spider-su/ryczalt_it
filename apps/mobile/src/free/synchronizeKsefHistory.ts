@@ -1,3 +1,4 @@
+import { rethrowKsefRateLimit } from "./ksefRateLimit";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import { needsBuyerIdentity } from "./invoiceLedger";
@@ -44,12 +45,13 @@ export async function synchronizeKsefHistory(
       .map(i => i.issueDate.slice(0, 7));
     const months = monthsToSynchronize(ledger.synchronizedMonths ?? {}, currentMonth, legacy);
     const failures: string[] = [];
+    const session: { accessToken?: string } = {};
     for (let index = 0; index < months.length; index++) {
       const target = months[index];
       if (!target) throw new Error("Missing synchronization period");
       onProgress?.(index + 1, months.length, target);
-      try { await synchronizeKsefMonth(nip, target); }
-      catch (reason) { failures.push(`${target}: ${reason instanceof Error ? reason.message : String(reason)}`); }
+      try { await synchronizeKsefMonth(nip, target, session); }
+      catch (reason) { rethrowKsefRateLimit(reason); delete session.accessToken; failures.push(`${target}: ${reason instanceof Error ? reason.message : String(reason)}`); }
     }
     if (failures.length) throw new Error(`Nie ukończono ${failures.length} miesięcy. ${failures.slice(0, 3).join(" | ")}`);
   } finally { active = false; }
