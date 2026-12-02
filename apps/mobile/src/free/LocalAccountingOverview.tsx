@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
+import { AnnualEarningsChart } from "./AnnualEarningsChart";
 import { annualEarnings } from "./annualEarnings";
 import { monthlyEarnings } from "./monthlyEarnings";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
@@ -636,6 +637,7 @@ export function LocalAccountingOverview({
                         <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{annual.completeCount&&value!==null?money(value.toString(),"zł"):"—"}</Text>
                       </View>)}
                       <Text style={styles.muted}>Szacunki dla miesięcy z pełnymi danymi, bez uzupełniania braków zerami.</Text>
+                      <AnnualEarningsChart rows={annual.rows}/>
                       {annual.rows.map(row=><Pressable key={row.month} accessibilityRole="button" onPress={()=>{onMonthChange(row.month);setAnnualView(false);}} style={styles.taxRow}>
                         <View style={styles.rowText}><Text style={styles.title}>{row.month}</Text><Text style={styles.muted}>Przychód: {row.net===null?"Brak danych":money(row.net.toString(),"zł")}</Text></View>
                         <Text style={styles.amount}>{row.earnings?money(row.earnings.remaining.toString(),"zł"):"Niepełne"}</Text>
