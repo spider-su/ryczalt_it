@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { needsBuyerIdentity, type InvoiceLedger } from "./invoiceLedger";
+import { annualEarnings } from "./annualEarnings";
 import { monthlyEarnings } from "./monthlyEarnings";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
 import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
@@ -110,6 +111,7 @@ export function LocalAccountingOverview({
   const [showFacts, setShowFacts] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [factsRevision, setFactsRevision] = useState(0);
+  const [annualView,setAnnualView]=useState(false);
   const [paymentRevision,setPaymentRevision]=useState(0);
   const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
   useEffect(()=>{
@@ -379,6 +381,13 @@ export function LocalAccountingOverview({
       vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
   }
   const liability = paymentLiability(estimate);
+  const annual=useMemo(()=>{
+    if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError)return null;
+    return annualEarnings(monthsSince2026(latestMonth).filter(m=>m.slice(0,4)===month.slice(0,4)).map(m=>({
+      summary:summarizeKsefMonth(ledger,m,correctionLinks),covered:Boolean(ledger.synchronizedMonths?.[m]),
+      tax:estimateCompleteTaxes(ledger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
+    })));
+  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const nextPayments=useMemo(()=>{
     if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError)return null;
     const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]??{},
@@ -617,7 +626,22 @@ export function LocalAccountingOverview({
                 </View>
                 {mode === "home" ? (
                   <>
-                    <View style={styles.heroCard}>
+                    <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
+                    {annualView?<View style={styles.card}>
+                      <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
+                      {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
+                      <Text style={styles.total}>{annual.revenueCount?money(annual.revenue.toString(),"zł"):"—"}</Text>
+                      <Text style={styles.muted}>Pełne wyliczenia: {annual.completeCount}/{annual.rows.length} miesięcy</Text>
+                      {([["Na rękę",annual.remaining],["Średnio na rękę",annual.average],["Podatki i składki",annual.taxes],["Zakupy brutto",annual.costs]] as const).map(([label,value])=><View key={label} style={styles.taxRow}>
+                        <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{annual.completeCount&&value!==null?money(value.toString(),"zł"):"—"}</Text>
+                      </View>)}
+                      <Text style={styles.muted}>Szacunki dla miesięcy z pełnymi danymi, bez uzupełniania braków zerami.</Text>
+                      {annual.rows.map(row=><Pressable key={row.month} accessibilityRole="button" onPress={()=>{onMonthChange(row.month);setAnnualView(false);}} style={styles.taxRow}>
+                        <View style={styles.rowText}><Text style={styles.title}>{row.month}</Text><Text style={styles.muted}>Przychód: {row.net===null?"Brak danych":money(row.net.toString(),"zł")}</Text></View>
+                        <Text style={styles.amount}>{row.earnings?money(row.earnings.remaining.toString(),"zł"):"Niepełne"}</Text>
+                      </Pressable>)}</>:<Text style={styles.muted}>Wczytywanie danych roku lub brak konfiguracji.</Text>}
+                    </View>:null}
+                    {!annualView?<View style={styles.heroCard}>
                       <Text style={styles.title}>Szacunkowo na rękę</Text>
                       <Text style={styles.total}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
                       <Text style={styles.muted}>{earnings ? "Faktury brutto minus zakupy i szacowane podatki. To nie jest saldo konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
@@ -652,7 +676,7 @@ export function LocalAccountingOverview({
                         label="Zobacz rozliczenie"
                         onPress={() => onNavigate("taxes")}
                       />
-                    </View>
+                    </View>:null}
                     <View style={styles.card}>
                       <Text style={styles.title}>Najbliższe płatności i zadania</Text>
                       <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
