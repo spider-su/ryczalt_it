@@ -6,6 +6,7 @@ export type CounterpartyCurrencyTotals = {
   invoiceCount: number;
   netMinor: string;
   grossMinor: string;
+  averageGrossMinor: string;
 };
 
 /** Lifetime means local KSeF history from January 2026, not all historical trading.
@@ -30,6 +31,10 @@ export function counterpartyCurrencyTotals(
       invoiceCount: totals.invoiceCount,
       netMinor: totals.net.toString(),
       grossMinor: totals.gross.toString(),
+      // Round to the nearest grosz, ties away from zero.
+      averageGrossMinor: (totals.gross < 0n
+        ? -((-totals.gross + BigInt(totals.invoiceCount) / 2n) / BigInt(totals.invoiceCount))
+        : (totals.gross + BigInt(totals.invoiceCount) / 2n) / BigInt(totals.invoiceCount)).toString(),
     }));
 }
 
