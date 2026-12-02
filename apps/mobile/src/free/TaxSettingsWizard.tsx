@@ -45,6 +45,7 @@ export function TaxSettingsWizard({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     let active = true;
     void loadTaxSettings(nip)
@@ -119,6 +120,7 @@ export function TaxSettingsWizard({
       await saveTaxSettings(nip, settings);
       setHistory(await loadTaxSettings(nip));
       setSaved(true);
+      setEditing(false);
       onSaved?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nie można zapisać ustawień");
@@ -127,6 +129,25 @@ export function TaxSettingsWizard({
     }
   }
   const [key, label] = fields[0];
+  const active = settingsForMonth(history, thisMonth());
+  if (!onSaved && loaded && history.length > 0 && !editing) return (
+    <View style={styles.container}>
+      <Text accessibilityRole="header" style={styles.heading}>Konfiguracja podatkowa</Text>
+      <View style={styles.historyRow}>
+        <Text style={styles.hint}>Aktywna konfiguracja {active ? "· od "+active.effectiveFrom : "— brak"}</Text>
+        {active ? <>
+          <Text style={{fontSize:26,fontWeight:"800",color:c.text}}>Ryczałt 12%</Text>
+          <Text style={styles.label}>VAT czynny · miesięczny</Text>
+          <Text style={styles.hint}>{active.jdgActive===false?"JDG nieaktywna":active.qualifyingUop?"UoP + JDG":"JDG"}</Text>
+          <Text style={styles.hint}>Przychód poprzedniego roku: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":toDisplay(active.priorYearRevenueMinor)+" zł"}</Text>
+        </>:null}
+      </View>
+      <Pressable accessibilityRole="button" style={styles.save} onPress={()=>{setMonth(thisMonth());copyPrevious();setEditing(true);}}><Text style={styles.saveText}>Zmień konfigurację</Text></Pressable>
+      {saved?<Text accessibilityLiveRegion="polite" style={styles.hint}>Zapisano nową wersję ustawień.</Text>:null}
+      <Text style={styles.heading}>Historia ustawień</Text>
+      {[...history].reverse().map(v=><View key={v.effectiveFrom} style={styles.historyRow}><Text style={styles.label}>Od {v.effectiveFrom}</Text><Text style={styles.hint}>12% · VAT miesięczny · {v.jdgActive===false?"JDG nieaktywna":v.qualifyingUop?"UoP + JDG":"JDG"}</Text></View>)}
+    </View>
+  );
   return (
     <View style={styles.container}>
       {!onSaved ? (
@@ -145,6 +166,7 @@ export function TaxSettingsWizard({
           <Text style={styles.action}>Użyj zapisanej konfiguracji</Text>
         </Pressable>
       ) : null}
+      {!onSaved && history.length>0 ? <Pressable accessibilityRole="button" disabled={saving} onPress={()=>setEditing(false)} style={styles.link}><Text style={styles.action}>‹ Anuluj edycję</Text></Pressable>:null}
       <Text style={styles.label}>Obowiązuje od miesiąca (RRRR-MM)</Text>
       <TextInput
         accessibilityLabel="Obowiązuje od"
