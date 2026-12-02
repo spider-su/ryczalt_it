@@ -274,6 +274,7 @@ export function LocalAccountingOverview({
         setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
         undefined,
         target => setSyncProgress(`Import historii w tle: oczekiwanie na ${target} (1 min).`),
+        async () => { const [saved,links]=await Promise.all([readInvoiceLedger(nip),loadCorrectionLinks(nip)]);setLedger(saved);setCorrectionLinks(links); },
       );
       const completed = { completedAt: new Date().toISOString() };
       await writeKsefSyncState(nip, completed);

@@ -35,6 +35,7 @@ export async function synchronizeKsefHistory(
   onProgress?: (current: number, total: number, month: string) => void,
   delay: (ms: number) => Promise<void> = wait,
   onWaiting?: (month: string) => void,
+  onMonthComplete?: () => Promise<void>,
 ): Promise<void> {
   if (active) throw new Error("Synchronization already in progress");
   active = true;
@@ -61,7 +62,7 @@ export async function synchronizeKsefHistory(
       }
       session.paced = target !== currentMonth;
       onProgress?.(index + 1, months.length, target);
-      try { await synchronizeKsefMonth(nip, target, session); }
+      try { await synchronizeKsefMonth(nip, target, session); await onMonthComplete?.(); }
       catch (reason) { rethrowKsefRateLimit(reason); delete session.accessToken; failures.push(`${target}: ${reason instanceof Error ? reason.message : String(reason)}`); }
     }
     if (failures.length) throw new Error(`Nie ukończono ${failures.length} miesięcy. ${failures.slice(0, 3).join(" | ")}`);
