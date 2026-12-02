@@ -78,3 +78,32 @@ export async function saveManualMonthPaid(
   await FS.writeAsStringAsync(temp, JSON.stringify({ paid: true, liability }));
   await FS.moveAsync({ from: temp, to: path });
 }
+
+export type ObligationKey = keyof MonthLiability;
+export type ObligationMarks = Partial<Record<ObligationKey, string>>;
+const keys = ["pit","vat","zus"] as const;
+/** Separate file preserves legacy month-wide confirmations without rewriting them. */
+export async function loadObligationMarks(nip:string, month:string):Promise<ObligationMarks> {
+  const path=markerPath(nip,month).replace("payment-status.json","obligation-payments.json");
+  if (!(await FS.getInfoAsync(path)).exists) {
+    const legacy=await loadMonthPaymentMark(nip,month);
+    return legacy?.liability ? {...legacy.liability} : {};
+  }
+  const value:unknown=JSON.parse(await FS.readAsStringAsync(path));
+  if (!value || typeof value!=="object" || Array.isArray(value)) throw Error("Invalid obligation marks");
+  const result:ObligationMarks={};
+  for(const key of keys) {
+    const amount=(value as Record<string,unknown>)[key];
+    if(amount===undefined)continue;
+    if(typeof amount!=="string"||!/^\d+$/.test(amount))throw Error("Invalid obligation amount");
+    result[key]=amount;
+  }
+  return result;
+}
+export async function saveObligationMarks(nip:string,month:string,marks:ObligationMarks):Promise<void> {
+  const path=markerPath(nip,month).replace("payment-status.json","obligation-payments.json");
+  for(const key of keys) if(marks[key]!==undefined&&!/^\d+$/.test(marks[key]!)) throw Error("Invalid obligation amount");
+  await FS.makeDirectoryAsync(path.slice(0,path.lastIndexOf("/")+1),{intermediates:true});
+  await FS.writeAsStringAsync(path+".tmp",JSON.stringify(marks));
+  await FS.moveAsync({from:path+".tmp",to:path});
+}
