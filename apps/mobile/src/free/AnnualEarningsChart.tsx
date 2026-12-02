@@ -1,4 +1,5 @@
-import {Text,View} from "react-native";
+import {useState} from "react";
+import {Pressable,Text,View} from "react-native";
 import type {annualEarnings} from "./annualEarnings";
 import {freeColors as c} from "./freePalette";
 import {formatMinorUnitsSummary as money} from "../utils/money";
@@ -13,20 +14,34 @@ export function annualChartScale(rows:readonly Row[]):bigint {
 export function annualBarWidth(value:bigint,max:bigint):number {
  return Number(abs(value)*10000n/max)/100;
 }
+const metrics=["Przychód","Na rękę","Zakupy","Podatki"] as const;
+type Metric=typeof metrics[number];
+function amount(row:Row,metric:Metric):bigint|null {
+ return metric==="Przychód"?row.net:metric==="Na rękę"?row.earnings?.remaining??null:metric==="Zakupy"?row.earnings?.costs??null:row.earnings?.totalTax??null;
+}
 export function AnnualEarningsChart({rows}:{rows:readonly Row[]}){
- const max=annualChartScale(rows);
- return <View style={{gap:10}}>
-  <Text style={{color:c.text,fontWeight:"700"}}>Przychód i na rękę — porównanie miesięcy</Text>
-  <Text style={{color:c.secondary}}>Niebieski: przychód netto · zielony: na rękę · czerwony: strata. Brak danych nie oznacza zera.</Text>
-  {rows.map(row=><View key={row.month} style={{gap:3}}>
-   <Text style={{color:c.text,fontWeight:"600"}}>{row.month}</Text>
-   {([["Przychód",row.net],["Na rękę",row.earnings?.remaining??null]] as const).map(([label,value])=>
-    <View key={label} accessible accessibilityLabel={label+": "+(value===null?"brak danych":money(value.toString(),"zł"))} style={{gap:2}}>
-     <Text style={{color:c.secondary,fontSize:12}}>{label}: {value===null?"—":money(value.toString(),"zł")}</Text>
-     {value!==null?<View style={{height:8,backgroundColor:c.border,borderRadius:4,overflow:"hidden"}}>
-       <View style={{height:8,width:`${annualBarWidth(value,max)}%`,backgroundColor:value<0n?c.danger:label==="Przychód"?"#3478C8":"#16834B",borderRadius:4}}/>
-     </View>:null}
-    </View>)}
-  </View>)}
+ const [metric,setMetric]=useState<Metric>("Na rękę");
+ const [selected,setSelected]=useState<string|null>(null);
+ const max=rows.reduce((m,r)=>{const v=amount(r,metric);return v!==null&&abs(v)>m?abs(v):m;},1n);
+ const current=rows.find(r=>r.month===selected)??[...rows].reverse().find(r=>amount(r,metric)!==null)??rows[0];
+ const value=current?amount(current,metric):null;
+ return <View style={{gap:12}}>
+  <Text accessibilityRole="header" style={{color:c.text,fontWeight:"700",fontSize:18}}>Analiza roku</Text>
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+   {metrics.map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:m===metric}} onPress={()=>setMetric(m)} style={{flexGrow:1,minHeight:44,justifyContent:"center",paddingHorizontal:10,borderRadius:12,backgroundColor:m===metric?c.accentSoft:c.surfaceMuted}}><Text style={{color:m===metric?c.accent:c.text,textAlign:"center",fontWeight:"600"}}>{m}</Text></Pressable>)}
+  </View>
+  <View style={{padding:12,borderRadius:12,backgroundColor:c.surfaceMuted,gap:4}}>
+   <Text style={{color:c.secondary}}>{metric} · {current?.month??"—"}</Text>
+   <Text style={{color:value!==null&&value<0n?c.danger:c.text,fontSize:24,fontWeight:"700"}}>{value===null?"Brak danych":money(value.toString(),"zł")}</Text>
+  </View>
+  <View style={{flexDirection:"row",gap:2}}>
+   {rows.map(row=>{const v=amount(row,metric);const h=v===null?0:annualBarWidth(v,max)*0.56;return <Pressable key={row.month} accessibilityRole="button" accessibilityState={{selected:row.month===current?.month}} accessibilityLabel={row.month+" "+metric+" "+(v===null?"brak danych":money(v.toString(),"zł"))} onPress={()=>setSelected(row.month)} style={{flex:1,alignItems:"center",gap:5,paddingVertical:4,backgroundColor:row.month===current?.month?c.surfaceMuted:"transparent",borderRadius:6}}>
+    <View style={{height:57,width:"100%",justifyContent:"flex-end",alignItems:"center"}}>{v!==null&&v>=0n?<View style={{height:Math.max(2,h),width:"75%",borderRadius:3,backgroundColor:metric==="Na rękę"?c.success:c.accent}}/>:null}</View>
+    <View style={{height:1,width:"100%",backgroundColor:c.border}}/>
+    <View style={{height:57,width:"100%",alignItems:"center"}}>{v!==null&&v<0n?<View style={{height:Math.max(2,h),width:"75%",borderRadius:3,backgroundColor:c.danger}}/>:v===null?<Text style={{color:c.secondary}}>–</Text>:null}</View>
+    <Text style={{fontSize:10,color:c.secondary}}>{row.month.slice(-2)}</Text>
+   </Pressable>})}
+  </View>
+  <Text style={{color:c.secondary,fontSize:12}}>Wybierz miesiąc, aby zobaczyć kwotę. Czerwony: wartość ujemna. Brak danych ≠ zero.</Text>
  </View>;
 }

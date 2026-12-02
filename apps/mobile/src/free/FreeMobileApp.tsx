@@ -36,6 +36,7 @@ import { deleteInvoiceLedger } from "./jsonInvoiceLedger";
 import { TaxSettingsWizard } from "./TaxSettingsWizard";
 import { loadTaxSettings } from "./taxSettings";
 import { freeColors as c } from "./freePalette";
+import { freeUi as ui } from "./freeUi";
 import { FreeListRow, type FreeIcon } from "./FreeListRow";
 import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
@@ -358,6 +359,10 @@ function FreeContent() {
                   />
                 ))}
               </View>
+              <View style={styles.wizardCaption}>
+                <Text style={styles.groupLabel}>Krok {wizardSteps.indexOf(wizard) + 1} z {wizardSteps.length}</Text>
+                <Text style={styles.wizardPrivacy}>Dane na urządzeniu</Text>
+              </View>
               {wizard !== "welcome" ? (
                 <Pressable
                   accessibilityRole="button"
@@ -464,6 +469,8 @@ function FreeContent() {
               <Text accessibilityRole="header" style={styles.heading}>
                 Ustawienia
               </Text>
+              <Text style={styles.groupLabel}>Firma i podatki</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="business-outline"
                 title="Dane firmy"
@@ -476,6 +483,9 @@ function FreeContent() {
                 subtitle="Ryczałt, VAT i składki ZUS"
                 onPress={() => openSettings("tax")}
               />
+              </View>
+              <Text style={styles.groupLabel}>Faktury i integracje</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="key-outline"
                 title="Połączenie z KSeF"
@@ -488,10 +498,13 @@ function FreeContent() {
                 subtitle="Zasady odliczenia VAT"
                 onPress={() => openSettings("suppliers")}
               />
+              </View>
+              <Text style={styles.groupLabel}>Aplikacja i prywatność</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="notifications-outline"
                 title="Przypomnienia"
-                subtitle="Wystawienie faktur na koniec miesiąca"
+                subtitle="Faktury i terminy podatkowe"
                 onPress={() => openSettings("reminders")}
               />
               <FreeListRow
@@ -499,6 +512,7 @@ function FreeContent() {
                 title="Dane lokalne i źródła"
                 onPress={() => openSettings("data")}
               />
+              </View>
             </>
           ) : null}
           {!wizard && company && section ? (
@@ -670,14 +684,16 @@ function Tab({
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.tab, selected && styles.tabActive]}
+      style={styles.tab}
     >
+      <View style={[styles.tabIcon, selected && styles.tabActive]}>
       <Ionicons
         name={icon}
-        size={21}
+        size={23}
         color={selected ? c.accent : c.secondary}
         accessible={false}
       />
+      </View>
       <Text style={[styles.tabText, selected && styles.tabTextActive]}>
         {label}
       </Text>
@@ -742,6 +758,10 @@ const styles = StyleSheet.create({
     borderBottomColor: c.border,
   },
   headerCopy: { flex: 1 },
+  wizardCaption: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: ui.space.sm },
+  wizardPrivacy: { fontSize: 12, color: c.secondary },
+  settingsGroup: { gap: ui.space.xs },
+  groupLabel: { fontSize: 13, fontWeight: "700", color: c.secondary, marginTop: ui.space.sm },
   brandMark: {
     width: 38,
     height: 38,
@@ -773,18 +793,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 1,
   },
+  tabIcon: { width: 52, height: 32, borderRadius: ui.radius.pill, alignItems: "center", justifyContent: "center" },
   tabActive: { backgroundColor: c.accentSoft },
   tabText: {
     textAlign: "center",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600",
     color: c.secondary,
   },
   tabTextActive: { color: c.accent },
-  content: { padding: 20, gap: 14, paddingBottom: 48 },
-  heading: { fontSize: 19, fontWeight: "700", color: c.text, marginBottom: 8 },
+  content: { padding: ui.space.lg, gap: ui.space.md, paddingBottom: 48 },
+  heading: { ...ui.type.section, color: c.text, marginBottom: ui.space.sm },
   muted: { color: c.secondary, lineHeight: 21, fontSize: 14 },
-  welcome: { fontSize: 28, fontWeight: "800", color: c.text },
+  welcome: { ...ui.type.title, color: c.text },
   progress: { flexDirection: "row", gap: 6, marginTop: 6 },
   progressStep: {
     flex: 1,
@@ -805,17 +826,19 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: c.accent,
     borderRadius: 12,
-    padding: 16,
+    padding: ui.space.md,
+    minHeight: 48,
+    justifyContent: "center",
     alignItems: "center",
-    marginTop: 10,
+    marginTop: ui.space.sm,
   },
   disabled: { opacity: 0.45 },
   secondaryButton: { backgroundColor: c.accentSoft },
   buttonText: { color: c.onAccent, fontWeight: "700" },
   card: {
     backgroundColor: c.surface,
-    borderRadius: 15,
-    padding: 18,
+    borderRadius: ui.radius.card,
+    padding: ui.space.lg,
     marginTop: 8,
     borderColor: c.border,
     borderWidth: 1,

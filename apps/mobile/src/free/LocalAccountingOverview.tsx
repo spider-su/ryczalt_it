@@ -52,6 +52,7 @@ import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { loadObligationMarks, type ObligationMarks, type MonthLiability } from "./monthlyPaymentStatus";
 import { upcomingPayments } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
+import { freeUi as ui } from "./freeUi";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
 import { taxFormSuggestions, copyableAmount } from "./taxFormSuggestions";
@@ -115,6 +116,8 @@ export function LocalAccountingOverview({
   const [factsRevision, setFactsRevision] = useState(0);
   const [annualView,setAnnualView]=useState(false);
   const [showForecast,setShowForecast]=useState(false);
+  useEffect(()=>{if(mode!=="home")setShowForecast(false);},[mode]);
+  useEffect(()=>{if(!active||mode!=="home"||!showForecast)return;const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{setShowForecast(false);return true;});return()=>subscription.remove();},[active,mode,showForecast]);
   const [paymentRevision,setPaymentRevision]=useState(0);
   const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
   useEffect(()=>{
@@ -477,7 +480,10 @@ export function LocalAccountingOverview({
         )
       : "—";
   const taxRows = (
-    <View style={styles.card}>
+    <View style={styles.heroCard}>
+      <Text style={styles.muted}>Podatki i składki razem</Text>
+      <Text style={styles.total}>{total}</Text>
+      <View style={styles.detailDivider}/>
       {values.map(([label, value]) => (
         <View key={label} style={styles.taxRow}>
           <View style={styles.rowText}>
@@ -534,6 +540,10 @@ export function LocalAccountingOverview({
     "pl-PL",
     { month: "long", year: "numeric", timeZone: "UTC" },
   );
+  if(mode==="home"&&showForecast)return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Button label="‹ Pulpit" onPress={()=>setShowForecast(false)}/>
+    <View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>
+  </ScrollView>;
   return (
     <View style={styles.container}>
       {loadedNip === nip && !loadError ? (
@@ -612,7 +622,7 @@ export function LocalAccountingOverview({
             ) : null}
             {loadedNip === nip && !loadError ? (
               <>
-                <View
+                {mode !== "home" ? (<View
                   style={[
                     styles.notice,
                     !syncedAt || syncError ? styles.warning : styles.ready,
@@ -626,12 +636,13 @@ export function LocalAccountingOverview({
                       {syncError}
                     </Text>
                   ) : null}
-                </View>
+                </View>) : null}
                 {mode === "home" ? (
                   <>
-                    <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
-                    <Button label={showForecast?"Ukryj kalkulator B2B":"Kalkulator B2B"} onPress={()=>setShowForecast(v=>!v)}/>
-                    {showForecast?<View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>:null}
+                    <View style={styles.quickActions}>
+                      <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
+                      <Button label="Kalkulator B2B" onPress={()=>setShowForecast(true)}/>
+                    </View>
                     {annualView?<View style={styles.card}>
                       <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
@@ -648,9 +659,9 @@ export function LocalAccountingOverview({
                       </Pressable>)}</>:<Text style={styles.muted}>Wczytywanie danych roku lub brak konfiguracji.</Text>}
                     </View>:null}
                     {!annualView?<View style={styles.heroCard}>
-                      <Text style={styles.title}>Szacunkowo na rękę</Text>
-                      <Text style={styles.total}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
-                      <Text style={styles.muted}>{earnings ? "Faktury brutto minus zakupy i szacowane podatki. To nie jest saldo konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
+                      <Text style={styles.muted}>Szacunkowo na rękę</Text>
+                      <Text style={[styles.total, styles.heroAmount, earnings && earnings.remaining < 0n ? styles.error : earnings ? styles.approved : null]}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
+                      <Text style={styles.muted}>{earnings ? "Po zakupach i szacowanych podatkach · nie jest saldem konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
                       {earnings ? <View style={{gap:4}}>
                         {([["Sprzedaż brutto",earnings.sales],["Zakupy brutto",earnings.costs],["VAT",earnings.vat],["Ryczałt",earnings.pit],["ZUS",earnings.zus]] as const).map(([label,amount])=><View key={label} style={styles.taxRow}>
                           <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(amount.toString(),"zł")}</Text>
@@ -695,10 +706,27 @@ export function LocalAccountingOverview({
                       <Text style={styles.muted}>Wystaw faktury sprzedaży · {new Date(Number(latestMonth.slice(0,4)),Number(latestMonth.slice(5)),0).toLocaleDateString("pl-PL")}</Text>
                       <Text style={styles.muted}>Starsze miesiące bez potwierdzeń traktowane są jako opłacone zgodnie z przyjętym założeniem.</Text>
                     </View>
+                    <View
+                  style={[
+                    styles.notice,
+                    !syncedAt || syncError ? styles.warning : styles.ready,
+                  ]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <Text style={styles.title}>{syncLabel}</Text>
+                  <Text style={styles.muted}>{syncDetail}</Text>
+                  {syncError ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {syncError}
+                    </Text>
+                  ) : null}
+                </View>
                     <View style={styles.card}>
                       <Text style={styles.title}>Faktury — podsumowanie netto</Text>
-                      <Text style={styles.muted}>Sprzedaż: {summary.issuedCount} · {summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text>
-                      <Text style={styles.muted}>Zakupy: {summary.receivedCount} · {summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text>
+                      <View style={styles.quickActions}>
+                        <View style={styles.metric}><Text style={styles.muted}>Sprzedaż · {summary.issuedCount}</Text><Text style={styles.metricAmount}>{summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text></View>
+                        <View style={styles.metric}><Text style={styles.muted}>Zakupy · {summary.receivedCount}</Text><Text style={styles.metricAmount}>{summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text></View>
+                      </View>
                       {!syncedAt ? <Text style={styles.review}>Import niepełny — widoczne tylko zapisane faktury.</Text> : null}
                     </View>
                     {settingsError ? (
@@ -824,7 +852,7 @@ export function LocalAccountingOverview({
                           : "Brak zapisanych faktur dla tego okresu."}
                       </Text>
                     ) : (
-                      visible.map((invoice) => {
+                      visible.filter(invoice=>expanded===null||invoice.ksefId===expanded).map((invoice) => {
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -836,11 +864,10 @@ export function LocalAccountingOverview({
                           corrections.every(doc => !hasCorrectionAmounts(doc) || resolveInvoicePln(
                             { ...doc, correctionAmountMode: "delta" }, invoiceReviews[doc.ksefId], supplierVatRules) !== null));
                         const open = expanded === invoice.ksefId;
-                        const party = open
-                          ? invoiceCounterparty(invoice)
-                          : null;
+                        const party = invoiceCounterparty(invoice);
                         return (
                           <View style={styles.card} key={invoice.ksefId}>
+                            {open?<Button label="‹ Wszystkie faktury" onPress={()=>setExpanded(null)}/>:null}
                             <Pressable
                               accessibilityRole="button"
                               accessibilityState={{ expanded: open }}
@@ -850,17 +877,15 @@ export function LocalAccountingOverview({
                               }
                             >
                               <Ionicons
-                                name="document-text-outline"
-                                size={20}
-                                color={c.accent}
+                                name={invoice.direction === "issued" ? "arrow-up-circle-outline" : "arrow-down-circle-outline"}
+                                size={26}
+                                color={invoice.direction === "issued" ? c.success : c.secondary}
                                 accessible={false}
                               />
                               <View style={styles.rowText}>
                                 <Text style={styles.title}>
-                                  {invoice.invoiceNumber ??
-                                    (invoice.direction === "issued"
-                                      ? "Sprzedaż"
-                                      : "Zakup")}
+                                  {party?.name ?? party?.nip ?? invoice.invoiceNumber ??
+                                    (invoice.direction === "issued" ? "Sprzedaż" : "Zakup")}
                                 </Text>
                                 <Text style={styles.muted}>
                                   {invoice.issueDate}
@@ -873,9 +898,7 @@ export function LocalAccountingOverview({
                                     ? " · Po korekcie"
                                     : ""}
                                 </Text>
-                                <Text style={styles.muted} numberOfLines={1}>
-                                  KSeF: {invoice.lastDocumentKsefId}
-                                </Text>
+                                {invoice.invoiceNumber ? <Text style={styles.muted} numberOfLines={1}>{invoice.invoiceNumber}</Text> : null}
                                 <Text
                                   style={
                                     ready
@@ -898,18 +921,15 @@ export function LocalAccountingOverview({
                             </Pressable>
                             {open ? (
                               <>
+                                <Text selectable style={styles.muted}>KSeF: {invoice.lastDocumentKsefId}</Text>
                                 {invoice.correctionCount ? (
                                   <Text style={styles.muted}>
                                     Ostatnia korekta:{" "}
                                     {invoice.lastCorrectionDate}
                                   </Text>
                                 ) : null}
-                                <Text style={styles.muted}>
-                                  Netto:{" "}
-                                  {money(invoice.netMinor, invoice.currency)} ·
-                                  VAT:{" "}
-                                  {money(invoice.vatMinor, invoice.currency)}
-                                </Text>
+                                <View style={styles.detailDivider}/>
+                                {([["Netto",invoice.netMinor],["VAT",invoice.vatMinor],["Brutto",invoice.grossMinor]] as const).map(([label,value])=><View key={label} style={styles.taxRow}><Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(value,invoice.currency)}</Text></View>)}
                                 {party ? (
                                   <FreeListRow
                                     icon="people-outline"
@@ -1017,6 +1037,7 @@ export function LocalAccountingOverview({
                     />
                     {showBreakdown ? (
                       <View style={styles.card}>
+                        <Text style={styles.title}>Faktury i VAT</Text>
                         <Text style={styles.muted}>
                           KSeF: {summary.issuedCount} sprzedaży,{" "}
                           {summary.receivedCount} zakupów
@@ -1048,10 +1069,14 @@ export function LocalAccountingOverview({
                         </Text>
                         {estimate.breakdown ? (
                           <>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Przychód i ryczałt</Text>
                             <Text style={styles.muted}>Przychód KSeF: {money(estimate.breakdown.ksefRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor, "zł")}</Text>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Składki ZUS</Text>
                             <Text style={styles.muted}>Przychód bieżącego roku po składkach (informacyjnie): {money(estimate.breakdown.zusRevenueBaseMinor, "zł")}</Text>
                             <Text style={styles.muted}>
                               Podstawa wyboru progu: {estimate.breakdown.healthBandSource === "priorYear"
@@ -1061,6 +1086,8 @@ export function LocalAccountingOverview({
                             <Text style={styles.muted}>Próg ZUS: {estimate.breakdown.healthBand === "HIGH" ? "powyżej 300 000 zł" : estimate.breakdown.healthBand === "MEDIUM" ? "60 000–300 000 zł" : "do 60 000 zł"}</Text>
                             <Text style={styles.muted}>Składka zdrowotna należna: {money(estimate.breakdown.healthDueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składka zdrowotna zapłacona / przyjęta: {money(estimate.breakdown.healthPaidMinor, "zł")}</Text>
+                            <View style={styles.detailDivider}/>
+                            <Text style={styles.title}>Podstawa opodatkowania</Text>
                             <Text style={styles.muted}>Odliczenie zdrowotne PIT: {money(estimate.breakdown.healthDeductionMinor, "zł")}</Text>
                             <Text style={styles.muted}>Podstawa PIT: {estimate.breakdown.taxableBasePln} zł</Text>
                           </>
@@ -1152,13 +1179,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textTransform: "capitalize",
   },
-  heading: { fontSize: 26, fontWeight: "700", color: c.text },
+  heading: { ...ui.type.title, color: c.text },
+  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: ui.space.sm },
+  metric: { flex: 1, minWidth: 120, gap: ui.space.xs, padding: ui.space.md, backgroundColor: c.surfaceMuted, borderRadius: ui.radius.control },
+  metricAmount: { fontSize: 19, fontWeight: "700", color: c.text, fontVariant: ["tabular-nums"] },
+  heroAmount: { fontSize: 34 },
+  detailDivider: { height: 1, backgroundColor: c.border, marginVertical: ui.space.sm },
   title: { fontSize: 16, fontWeight: "700", color: c.text },
   muted: { color: c.secondary, lineHeight: 20 },
   notice: {
     gap: 4,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: ui.radius.control,
+    padding: ui.space.md,
     backgroundColor: c.infoSoft,
   },
   warning: { backgroundColor: c.warningSoft },
@@ -1172,8 +1204,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   heroCard: {
-    padding: 14,
-    gap: 8,
+    padding: ui.space.lg,
+    gap: ui.space.sm,
     borderWidth: 1,
     borderColor: c.border,
     borderRadius: 16,

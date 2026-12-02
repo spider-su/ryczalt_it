@@ -1,6 +1,6 @@
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import {
   loadTaxSettings,
   saveTaxSettings,
@@ -45,6 +45,7 @@ export function TaxSettingsWizard({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     let active = true;
     void loadTaxSettings(nip)
@@ -119,6 +120,7 @@ export function TaxSettingsWizard({
       await saveTaxSettings(nip, settings);
       setHistory(await loadTaxSettings(nip));
       setSaved(true);
+      setEditing(false);
       onSaved?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nie można zapisać ustawień");
@@ -127,6 +129,25 @@ export function TaxSettingsWizard({
     }
   }
   const [key, label] = fields[0];
+  const active = settingsForMonth(history, thisMonth());
+  if (!onSaved && loaded && history.length > 0 && !editing) return (
+    <View style={styles.container}>
+      <Text accessibilityRole="header" style={styles.heading}>Konfiguracja podatkowa</Text>
+      <View style={styles.historyRow}>
+        <Text style={styles.hint}>Aktywna konfiguracja {active ? "· od "+active.effectiveFrom : "— brak"}</Text>
+        {active ? <>
+          <Text style={{fontSize:26,fontWeight:"800",color:c.text}}>Ryczałt 12%</Text>
+          <Text style={styles.label}>VAT czynny · miesięczny</Text>
+          <Text style={styles.hint}>{active.jdgActive===false?"JDG nieaktywna":active.qualifyingUop?"UoP + JDG":"JDG"}</Text>
+          <Text style={styles.hint}>Przychód poprzedniego roku: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":toDisplay(active.priorYearRevenueMinor)+" zł"}</Text>
+        </>:null}
+      </View>
+      <Pressable accessibilityRole="button" style={styles.save} onPress={()=>{setMonth(thisMonth());copyPrevious();setEditing(true);}}><Text style={styles.saveText}>Zmień konfigurację</Text></Pressable>
+      {saved?<Text accessibilityLiveRegion="polite" style={styles.hint}>Zapisano nową wersję ustawień.</Text>:null}
+      <Text style={styles.heading}>Historia ustawień</Text>
+      {[...history].reverse().map(v=><View key={v.effectiveFrom} style={styles.historyRow}><Text style={styles.label}>Od {v.effectiveFrom}</Text><Text style={styles.hint}>12% · VAT miesięczny · {v.jdgActive===false?"JDG nieaktywna":v.qualifyingUop?"UoP + JDG":"JDG"}</Text></View>)}
+    </View>
+  );
   return (
     <View style={styles.container}>
       {!onSaved ? (
@@ -145,6 +166,7 @@ export function TaxSettingsWizard({
           <Text style={styles.action}>Użyj zapisanej konfiguracji</Text>
         </Pressable>
       ) : null}
+      {!onSaved && history.length>0 ? <Pressable accessibilityRole="button" disabled={saving} onPress={()=>setEditing(false)} style={styles.link}><Text style={styles.action}>‹ Anuluj edycję</Text></Pressable>:null}
       <Text style={styles.label}>Obowiązuje od miesiąca (RRRR-MM)</Text>
       <TextInput
         accessibilityLabel="Obowiązuje od"
@@ -198,37 +220,11 @@ export function TaxSettingsWizard({
         Te ustawienia obowiązują od wskazanego miesiąca. Zapłacone składki i VAT
         wprowadza się oddzielnie w danych miesiąca.
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setJdgActive((v) => !v)}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          JDG aktywna: {jdgActive ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setQualifyingUop((v) => !v);
-          setVoluntarySickness(false);
-        }}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          UoP z ubezpieczeniem głównym: {qualifyingUop ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setVoluntarySickness((v) => !v)}
-        disabled={!jdgActive || qualifyingUop}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          Dobrowolne chorobowe: {voluntarySickness ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
+      <View style={styles.switchGroup}>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>Aktywna działalność JDG</Text><Switch accessibilityLabel="Aktywna działalność JDG" value={jdgActive} disabled={saving} onValueChange={v=>{setJdgActive(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>UoP z ubezpieczeniem głównym</Text><Switch accessibilityLabel="UoP z ubezpieczeniem głównym" value={qualifyingUop} disabled={saving} onValueChange={v=>{setQualifyingUop(v);setVoluntarySickness(false);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>Dobrowolne chorobowe</Text><Switch accessibilityLabel="Dobrowolne chorobowe" value={voluntarySickness} disabled={saving||!jdgActive||qualifyingUop} onValueChange={v=>{setVoluntarySickness(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+      </View>
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
@@ -257,9 +253,7 @@ export function TaxSettingsWizard({
       <Text style={styles.heading}>Historia ustawień</Text>
       {history.length ? (
         history.map((v) => (
-          <Text key={v.effectiveFrom} style={styles.hint}>
-            Od {v.effectiveFrom} • 12% • VAT miesięczny
-          </Text>
+          <View key={v.effectiveFrom} style={styles.historyRow}><Text style={styles.label}>Od {v.effectiveFrom}</Text><Text style={styles.hint}>12% · VAT miesięczny · {v.qualifyingUop ? "UoP + JDG" : "JDG"}</Text></View>
         ))
       ) : (
         <Text style={styles.hint}>Brak zapisanych wersji</Text>
@@ -269,6 +263,10 @@ export function TaxSettingsWizard({
 }
 const styles = StyleSheet.create({
   container: { gap: 12 },
+  switchGroup: { backgroundColor:c.surface, borderRadius:16, paddingHorizontal:12, borderWidth:1, borderColor:c.border },
+  switchRow: { flexDirection:"row", alignItems:"center", minHeight:56, gap:12, paddingVertical:6 },
+  switchLabel: { flex:1, color:c.text, fontWeight:"600" },
+  historyRow: { padding:12, gap:4, backgroundColor:c.surface, borderRadius:12, borderWidth:1, borderColor:c.border },
   heading: { fontSize: 17, fontWeight: "700", color: c.text },
   label: { fontWeight: "600", color: c.text },
   hint: { color: c.secondary, lineHeight: 21 },
