@@ -15,6 +15,7 @@ export function annualBarWidth(value:bigint,max:bigint):number {
 }
 export function AnnualEarningsChart({rows}:{rows:readonly Row[]}){
  const max=annualChartScale(rows);
+ const expenseMax=rows.reduce((m,row)=>{for(const v of [row.earnings?.costs,row.earnings?.totalTax])if(v!==undefined&&abs(v)>m)m=abs(v);return m;},1n);
  return <View style={{gap:10}}>
   <Text style={{color:c.text,fontWeight:"700"}}>Przychód i na rękę — porównanie miesięcy</Text>
   <Text style={{color:c.secondary}}>Niebieski: przychód netto · zielony: na rękę · czerwony: strata. Brak danych nie oznacza zera.</Text>
@@ -27,6 +28,12 @@ export function AnnualEarningsChart({rows}:{rows:readonly Row[]}){
        <View style={{height:8,width:`${annualBarWidth(value,max)}%`,backgroundColor:value<0n?c.danger:label==="Przychód"?"#3478C8":"#16834B",borderRadius:4}}/>
      </View>:null}
     </View>)}
+  </View>)}
+  <Text style={{color:c.text,fontWeight:"700",fontSize:16,marginTop:12}}>Zakupy brutto i podatki</Text>
+  <Text style={{color:c.secondary}}>Oddzielna skala · pełne wyliczenia miesięczne</Text>
+  {rows.map(row=><View key={row.month} style={{gap:4}}>
+    <Text style={{color:c.text,fontWeight:"600"}}>{row.month}</Text>
+    {([["Zakupy brutto",row.earnings?.costs],["Podatki i składki",row.earnings?.totalTax]] as const).map(([label,value])=><View key={label} style={{gap:3}}><Text style={{color:c.secondary,fontSize:12}}>{label}: {value===undefined?"—":money(value.toString(),"zł")}</Text>{value!==undefined?<View style={{height:8,backgroundColor:c.surfaceMuted,borderRadius:4,overflow:"hidden"}}><View style={{height:8,width:`${annualBarWidth(value,expenseMax)}%`,backgroundColor:value<0n?c.danger:label==="Zakupy brutto"?c.secondary:c.warning,borderRadius:4}}/></View>:null}</View>)}
   </View>)}
  </View>;
 }
