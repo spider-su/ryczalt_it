@@ -359,7 +359,10 @@ function FreeContent() {
                   />
                 ))}
               </View>
-              <Text style={styles.groupLabel}>Krok {wizardSteps.indexOf(wizard) + 1} z {wizardSteps.length}</Text>
+              <View style={styles.wizardCaption}>
+                <Text style={styles.groupLabel}>Krok {wizardSteps.indexOf(wizard) + 1} z {wizardSteps.length}</Text>
+                <Text style={styles.wizardPrivacy}>Dane na urządzeniu</Text>
+              </View>
               {wizard !== "welcome" ? (
                 <Pressable
                   accessibilityRole="button"
@@ -755,6 +758,8 @@ const styles = StyleSheet.create({
     borderBottomColor: c.border,
   },
   headerCopy: { flex: 1 },
+  wizardCaption: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: ui.space.sm },
+  wizardPrivacy: { fontSize: 12, color: c.secondary },
   settingsGroup: { gap: ui.space.xs },
   groupLabel: { fontSize: 13, fontWeight: "700", color: c.secondary, marginTop: ui.space.sm },
   brandMark: {
