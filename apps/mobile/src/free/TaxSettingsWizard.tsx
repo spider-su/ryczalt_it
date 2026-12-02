@@ -1,6 +1,6 @@
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import {
   loadTaxSettings,
   saveTaxSettings,
@@ -198,37 +198,11 @@ export function TaxSettingsWizard({
         Te ustawienia obowiązują od wskazanego miesiąca. Zapłacone składki i VAT
         wprowadza się oddzielnie w danych miesiąca.
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setJdgActive((v) => !v)}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          JDG aktywna: {jdgActive ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setQualifyingUop((v) => !v);
-          setVoluntarySickness(false);
-        }}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          UoP z ubezpieczeniem głównym: {qualifyingUop ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setVoluntarySickness((v) => !v)}
-        disabled={!jdgActive || qualifyingUop}
-        style={styles.link}
-      >
-        <Text style={styles.action}>
-          Dobrowolne chorobowe: {voluntarySickness ? "Tak" : "Nie"}
-        </Text>
-      </Pressable>
+      <View style={styles.switchGroup}>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>Aktywna działalność JDG</Text><Switch accessibilityLabel="Aktywna działalność JDG" value={jdgActive} disabled={saving} onValueChange={v=>{setJdgActive(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>UoP z ubezpieczeniem głównym</Text><Switch accessibilityLabel="UoP z ubezpieczeniem głównym" value={qualifyingUop} disabled={saving} onValueChange={v=>{setQualifyingUop(v);setVoluntarySickness(false);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+        <View style={styles.switchRow}><Text style={styles.switchLabel}>Dobrowolne chorobowe</Text><Switch accessibilityLabel="Dobrowolne chorobowe" value={voluntarySickness} disabled={saving||!jdgActive||qualifyingUop} onValueChange={v=>{setVoluntarySickness(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
+      </View>
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
@@ -257,9 +231,7 @@ export function TaxSettingsWizard({
       <Text style={styles.heading}>Historia ustawień</Text>
       {history.length ? (
         history.map((v) => (
-          <Text key={v.effectiveFrom} style={styles.hint}>
-            Od {v.effectiveFrom} • 12% • VAT miesięczny
-          </Text>
+          <View key={v.effectiveFrom} style={styles.historyRow}><Text style={styles.label}>Od {v.effectiveFrom}</Text><Text style={styles.hint}>12% · VAT miesięczny · {v.qualifyingUop ? "UoP + JDG" : "JDG"}</Text></View>
         ))
       ) : (
         <Text style={styles.hint}>Brak zapisanych wersji</Text>
@@ -269,6 +241,10 @@ export function TaxSettingsWizard({
 }
 const styles = StyleSheet.create({
   container: { gap: 12 },
+  switchGroup: { backgroundColor:c.surface, borderRadius:16, paddingHorizontal:12, borderWidth:1, borderColor:c.border },
+  switchRow: { flexDirection:"row", alignItems:"center", minHeight:56, gap:12, paddingVertical:6 },
+  switchLabel: { flex:1, color:c.text, fontWeight:"600" },
+  historyRow: { padding:12, gap:4, backgroundColor:c.surface, borderRadius:12, borderWidth:1, borderColor:c.border },
   heading: { fontSize: 17, fontWeight: "700", color: c.text },
   label: { fontWeight: "600", color: c.text },
   hint: { color: c.secondary, lineHeight: 21 },
