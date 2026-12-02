@@ -2,8 +2,10 @@ import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
 import { changeCompany } from "./companyWrites";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
+import { MonthEndReminderSettings, reconcileMonthEndReminders } from "./MonthEndReminderSettings";
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   BackHandler,
   Linking,
@@ -38,7 +40,7 @@ import { FreeListRow, type FreeIcon } from "./FreeListRow";
 import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
 type Screen = WorkspaceMode | "settings";
-type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data";
+type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders";
 const wizardSteps = ["welcome", "company", "tax", "ksef", "ready"] as const;
 type WizardStep = (typeof wizardSteps)[number];
 const tabs = [
@@ -78,6 +80,15 @@ function FreeContent() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const reminderNip = company && !wizard ? company.nip : null;
+  useEffect(() => {
+    if (loading) return;
+    const reconcile = () => { void reconcileMonthEndReminders(reminderNip).catch(() => undefined); };
+    reconcile();
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") reconcile(); });
+    return () => subscription.remove();
+  }, [loading, reminderNip]);
 
   function navigate(target: Screen) {
     if (screen === "settings" && target !== "settings")
@@ -479,6 +490,12 @@ function FreeContent() {
                 onPress={() => openSettings("suppliers")}
               />
               <FreeListRow
+                icon="notifications-outline"
+                title="Przypomnienia"
+                subtitle="Wystawienie faktur na koniec miesiąca"
+                onPress={() => openSettings("reminders")}
+              />
+              <FreeListRow
                 icon="shield-checkmark-outline"
                 title="Dane lokalne i źródła"
                 onPress={() => openSettings("data")}
@@ -564,6 +581,9 @@ function FreeContent() {
                 </View>
               ) : null}
             </>
+          ) : null}
+          {!wizard && company && section === "reminders" ? (
+            <MonthEndReminderSettings key={company.nip} nip={company.nip} />
           ) : null}
           {!wizard && company && section === "tax" ? (
             <TaxSettingsWizard nip={company.nip} />
