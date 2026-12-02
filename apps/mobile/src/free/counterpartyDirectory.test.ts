@@ -78,17 +78,27 @@ describe("local counterparty directory", () => {
         issueDate: "2026-02-01", grossMinor: "-1230", netMinor: "-1000", vatMinor: "-230" },
     ]).invoices;
     const totals = counterpartyCurrencyTotals(localCounterparties(projected, "issued")[0]!.invoices);
-    expect(totals).toEqual([{ currency: "PLN", invoiceCount: 2, grossMinor: "41070", netMinor: "34000" }]);
+    expect(totals).toEqual([{ currency: "PLN", invoiceCount: 2, grossMinor: "41070", netMinor: "34000", averageGrossMinor: "20535" }]);
+  });
+
+  it("rounds the average invoice to the nearest grosz without floating-point drift", () => {
+    const invoices = projectEffectiveInvoices([
+      { ...sale, ksefId: "X", grossMinor: "100", netMinor: "100", vatMinor: "0" },
+      { ...sale, ksefId: "Y", grossMinor: "101", netMinor: "101", vatMinor: "0" },
+    ]).invoices;
+    expect(counterpartyCurrencyTotals(invoices)[0]).toMatchObject({
+      invoiceCount: 2, grossMinor: "201", averageGrossMinor: "101",
+    });
   });
 
   it("keeps currencies separate and excludes earlier history", () => {
     const invoices = projectEffectiveInvoices([
       sale,
-      { ...sale, ksefId: "EUR", currency: "EUR", grossMinor: "4000", netMinor: "3000", vatMinor: "1000" },
+      { ...sale, ksefId: "EUR", currency: "EUR", grossMinor: "4000", netMinor: "3000", averageGrossMinor: "4000", vatMinor: "1000" },
       { ...sale, ksefId: "OLD", issueDate: "2025-12-31" },
     ]).invoices;
     expect(counterpartyCurrencyTotals(invoices)).toEqual([
-      { currency: "PLN", invoiceCount: 1, grossMinor: "12300", netMinor: "10000" },
+      { currency: "PLN", invoiceCount: 1, grossMinor: "12300", netMinor: "10000", averageGrossMinor: "12300" },
       { currency: "EUR", invoiceCount: 1, grossMinor: "4000", netMinor: "3000" },
     ]);
   });
