@@ -4,6 +4,7 @@ vi.mock("./correctionLinks", () => ({ loadCorrectionLinks: mocks.correctionLinks
 vi.mock("./ksefAuth", () => ({ KsefAuthClient: class { authenticate = mocks.auth; } }));
 vi.mock("./ksefNativeEncryption", () => ({ KsefAndroidEncryptor: class {} }));
 vi.mock("./ksefCredentials", () => ({ getKsefTokenForAuthentication: mocks.credential }));
+vi.mock("./durableKsefPacing", () => ({ paceDurableKsef: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./ksefInvoiceReader", () => ({ KsefInvoiceReader: class { list = mocks.list; downloadXml = mocks.download; } }));
 vi.mock("./parseMinimalFa3", () => ({ parseMinimalFa3: mocks.parse }));
 vi.mock("./incompleteKsefInvoices", () => ({ parseIncompleteKsefInvoice: mocks.preview, saveIncompleteKsefInvoice: mocks.savePreview, removeIncompleteKsefInvoice: mocks.removePreview }));
