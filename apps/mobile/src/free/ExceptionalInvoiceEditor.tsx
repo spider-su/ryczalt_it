@@ -1,3 +1,4 @@
+import { formatEditableMinorUnits, formatMinorUnitsSummary } from "../utils/money";
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -15,10 +16,7 @@ function toMinor(value: string): string {
   return (match[1] === "-" ? -amount : amount).toString();
 }
 function toDisplay(minor?: string): string {
-  if (minor === undefined) return "";
-  const value = BigInt(minor);
-  const abs = value < 0n ? -value : value;
-  return `${value < 0n ? "-" : ""}${abs / 100n},${(abs % 100n).toString().padStart(2, "0")}`;
+  return minor === undefined ? "" : formatEditableMinorUnits(minor);
 }
 export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved }: {
   nip: string; invoice: KsefInvoice | EffectiveInvoice; review?: InvoiceReview;
@@ -120,7 +118,7 @@ export function ExceptionalInvoiceEditor({ nip, invoice, review, rules, onSaved 
     <TextInput accessibilityLabel="Netto w PLN" keyboardType="numbers-and-punctuation" value={net}
       onChangeText={setNet} style={{borderWidth:1,borderColor:c.border,padding:9,borderRadius:8}}/>
     <Text>VAT PLN {sourceVat !== undefined ? "(z KSeF)" : invoice.kind === "standard" ? "(po przeliczeniu)" : "(zmiana)"}</Text>
-    <TextInput accessibilityLabel="VAT w PLN" keyboardType="numbers-and-punctuation" value={vat} editable={sourceVat === undefined}
+    <TextInput accessibilityLabel="VAT w PLN" keyboardType="numbers-and-punctuation" value={sourceVat === undefined ? vat : formatMinorUnitsSummary(sourceVat, "PLN")} editable={sourceVat === undefined}
       onChangeText={setVat} style={{borderWidth:1,borderColor:c.border,padding:9,borderRadius:8}}/>
     </> : null}
     <Pressable accessibilityRole="button" disabled={saving} onPress={() => void save()}

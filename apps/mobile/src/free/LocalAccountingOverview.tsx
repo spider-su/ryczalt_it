@@ -448,7 +448,7 @@ export function LocalAccountingOverview({
         : "Brak potwierdzonego wyniku importu.");
   const values = [
     [
-      "PIT-28",
+      "Ryczałt",
       estimate.pitPayablePln === undefined
         ? undefined
         : money((BigInt(estimate.pitPayablePln) * 100n).toString(), "zł"),
@@ -772,7 +772,7 @@ export function LocalAccountingOverview({
                     {syncAction}
                     <Button label="Kontrahenci" onPress={()=>onNavigate("counterparties")} />
                     <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
-                      placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={setInvoiceSearch}
+                      placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);setExpanded(null);}}
                       style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text}} />
                     <View style={styles.filters}>
                       {(
