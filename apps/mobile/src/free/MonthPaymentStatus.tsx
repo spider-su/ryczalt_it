@@ -46,14 +46,29 @@ export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,onChanged
    const baseline=recorded??(inferred?beforeCorrections?.[key]:undefined);
    const delta=baseline!==undefined&&amount!==undefined?BigInt(amount)-BigInt(baseline):0n;
    const status=recorded!==undefined?(delta!==0n?"Kwota zmieniona":amount===undefined?"Potwierdzono — brak bieżącego wyliczenia":"Potwierdzono"):legacy?"Dawne oznaczenie miesiąca":inferred?"Założono opłacenie":"Niepotwierdzona";
-   return <View key={key} style={{gap:4}}>
-    <Text style={styles.status}>{key.toUpperCase()} · {status} · do {taxDeadline(month,key).toLocaleDateString("pl-PL")}{delta!==0n?" · różnica "+money(delta.toString(),"zł"):""}</Text>
-    {!summaryOnly?<Pressable accessibilityRole="button" disabled={busy||(recorded===undefined&&amount===undefined)} onPress={()=>void toggle(key)} style={styles.button}>
-      <Text style={styles.buttonText}>{recorded!==undefined?"Cofnij potwierdzenie":"Potwierdź płatność "+key.toUpperCase()}</Text>
+   const confirmed=recorded!==undefined&&delta===0n&&amount!==undefined;
+   const disabled=busy||(recorded===undefined&&amount===undefined);
+   return <View key={key} style={styles.paymentRow}>
+    <View style={styles.paymentCopy}>
+      <Text style={styles.title}>{key==="pit"?"Ryczałt":key.toUpperCase()} · {amount===undefined?"—":money(amount,"zł")}</Text>
+      <Text style={[styles.status,confirmed&&styles.confirmed]}>{status}</Text>
+      <Text style={styles.status}>Do {taxDeadline(month,key).toLocaleDateString("pl-PL")}{delta!==0n?" · różnica "+money(delta.toString(),"zł"):""}</Text>
+    </View>
+    {!summaryOnly?<Pressable accessibilityRole="button" accessibilityLabel={(recorded!==undefined?"Cofnij potwierdzenie ":"Potwierdź płatność ")+key.toUpperCase()} accessibilityState={{disabled}} disabled={disabled} onPress={()=>void toggle(key)} style={[styles.button,disabled&&styles.disabled]}>
+      <Text style={styles.buttonText}>{recorded!==undefined?"Cofnij":"Potwierdź"}</Text>
     </Pressable>:null}
    </View>;
   })}
   {error&&marks!==null?<Text accessibilityRole="alert" style={styles.status}>{error}</Text>:null}
  </View>;
 }
-const styles=StyleSheet.create({card:{padding:12,gap:12,borderWidth:1,borderColor:c.border,borderRadius:16,backgroundColor:c.surface},title:{color:c.text,fontWeight:"700",fontSize:16},status:{color:c.secondary},button:{minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:12,backgroundColor:c.accentSoft},buttonText:{color:c.accent,fontWeight:"700"}});
+const styles=StyleSheet.create({
+ card:{padding:16,gap:8,borderWidth:1,borderColor:c.border,borderRadius:16,backgroundColor:c.surface},
+ title:{color:c.text,fontWeight:"700",fontSize:16},
+ status:{color:c.secondary,fontSize:13},
+ confirmed:{color:c.success,fontWeight:"600"},
+ paymentRow:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8,paddingVertical:10,borderTopWidth:1,borderTopColor:c.border},
+ paymentCopy:{flex:1,minWidth:145,gap:3},
+ button:{minHeight:48,justifyContent:"center",alignItems:"center",paddingHorizontal:12,borderRadius:12,backgroundColor:c.accentSoft},
+ buttonText:{color:c.accent,fontWeight:"700"},disabled:{opacity:0.45}
+});
