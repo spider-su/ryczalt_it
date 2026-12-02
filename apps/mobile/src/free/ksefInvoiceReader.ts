@@ -2,6 +2,7 @@
  * Read-only KSeF v2 transport. No document body or JWT is persisted here.
  * A caller must supply a freshly authenticated access token.
  */
+import { assertKsefAvailable, registerKsefRateLimit } from "./ksefRateLimit";
 export interface KsefInvoiceReference {
   ksefNumber: string;
   invoiceNumber: string;
@@ -22,6 +23,7 @@ export class KsefInvoiceReader {
   private async request(path: string, token: string, body?: unknown): Promise<Response> {
     if (!token) throw new Error("KSeF authentication required");
     for (let attempt = 0; attempt < 3; attempt++) {
+      assertKsefAvailable();
       let response: Response;
       try {
         response = await this.transport(API + path, {
@@ -39,12 +41,13 @@ export class KsefInvoiceReader {
         continue;
       }
       if (response.ok) return response;
-      // Retry temporary API outages and rate limits; authorization and data errors are not transient.
-      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+      if (response.status === 429) throw registerKsefRateLimit(response.headers.get("Retry-After"));
+      // Retry temporary API outages; never retry a rate-limited request blindly.
+      if (response.status >= 500 && attempt < 2) {
         const header = response.headers.get("Retry-After");
         const retryAfterMs = header && /^\d+$/.test(header) ? Number(header) * 1000
           : header ? Date.parse(header) - Date.now() : NaN;
-        if (retryAfterMs > 15_000) throw new Error("KSeF rate limit: retry later");
+        if (retryAfterMs > 15_000) throw new Error("KSeF temporarily unavailable; retry later");
         await new Promise(resolve => setTimeout(resolve, retryAfterMs >= 0 ? retryAfterMs : 400 * (attempt + 1)));
         continue;
       }

@@ -1,4 +1,5 @@
 import { companyRevision, serializeCompanyWrite } from "./companyWrites";
+import { assertKsefAvailable, rethrowKsefRateLimit } from "./ksefRateLimit";
 import { KsefAuthClient } from "./ksefAuth";
 import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { getKsefTokenForAuthentication } from "./ksefCredentials";
@@ -25,6 +26,7 @@ const activeCompanies = new Set<string>();
 export async function synchronizeKsefMonth(
   nip: string,
   month: string,
+  session?: { accessToken?: string },
 ): Promise<InvoiceLedger> {
   if (!/^\d{10}$/.test(nip) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2026-01")
     throw new Error("Invalid taxpayer or month");
@@ -39,12 +41,16 @@ export async function synchronizeKsefMonth(
       return action();
     });
   try {
-    const credential = await getKsefTokenForAuthentication(nip);
-    if (!credential) throw new Error("KSeF token is not configured");
-    const auth = await new KsefAuthClient(
-      "production",
-      new KsefAndroidEncryptor(),
-    ).authenticate(nip, credential);
+    assertKsefAvailable();
+    let accessToken = session?.accessToken;
+    if (!accessToken) {
+      const credential = await getKsefTokenForAuthentication(nip);
+      if (!credential) throw new Error("KSeF token is not configured");
+      const auth = await new KsefAuthClient("production", new KsefAndroidEncryptor()).authenticate(nip, credential);
+      accessToken = auth.accessToken;
+      if (session) session.accessToken = accessToken;
+    }
+    const auth = { accessToken };
     const reader = new KsefInvoiceReader();
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
@@ -92,7 +98,7 @@ export async function synchronizeKsefMonth(
               // An unavailable source document must not invalidate those values or block new imports.
               const recovered = await reader.downloadXml(auth.accessToken, ref.ksefNumber)
                 .then(xml => parseMinimalFa3(xml, ref.ksefNumber, nip, direction))
-                .catch(() => null);
+                .catch((reason: unknown) => { rethrowKsefRateLimit(reason); return null; });
               if (recovered?.buyerIdentityChecked &&
                   recovered.kind === existing.kind && recovered.issueDate === existing.issueDate &&
                   recovered.currency === existing.currency && recovered.netMinor === existing.netMinor &&
@@ -112,6 +118,7 @@ export async function synchronizeKsefMonth(
               try {
                 recovered = parseMinimalFa3(await reader.downloadXml(auth.accessToken, ref.ksefNumber), ref.ksefNumber, nip, direction);
               } catch (reason) {
+                rethrowKsefRateLimit(reason);
                 failures.push(`${ref.ksefNumber}: ${reason instanceof Error ? reason.message : "Nie można odzyskać danych KSeF"}`);
                 continue;
               }
@@ -158,6 +165,7 @@ export async function synchronizeKsefMonth(
           const xml = await reader
             .downloadXml(auth.accessToken, ref.ksefNumber)
             .catch((reason: unknown) => {
+              rethrowKsefRateLimit(reason);
               const message = `Pobieranie XML: ${reason instanceof Error ? reason.message : "błąd"}`;
               failures.push(`${ref.ksefNumber}: ${message}`);
               return null;
@@ -174,8 +182,13 @@ export async function synchronizeKsefMonth(
           }
           try {
             const invoice = parseMinimalFa3(xml, ref.ksefNumber, nip, direction as InvoiceDirection);
-            if (invoice.issueDate >= "2026-01-01")
-              newInvoices.push(ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice);
+            if (invoice.issueDate >= "2026-01-01") {
+              const saved = ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice;
+              const updated = mergeKsefInvoices(ledger, [saved]);
+              await whileActive(() => persistInvoiceLedger({ taxpayerNip: nip, invoices: [saved] }));
+              ledger = updated;
+              newInvoices.push(saved);
+            }
           } catch (reason) {
             const message = reason instanceof Error ? reason.message : "błąd";
             // A partial document is diagnostic only, never an accounting input.
@@ -196,14 +209,8 @@ export async function synchronizeKsefMonth(
             failures.push(`${ref.ksefNumber}: Parsowanie XML: ${message}`);
           }
         }
-        ledger = mergeKsefInvoices(ledger, newInvoices);
-        if (newInvoices.length) {
-          await whileActive(() =>
-            persistInvoiceLedger({ taxpayerNip: nip, invoices: newInvoices }),
-          );
-          for (const invoice of newInvoices)
-            await whileActive(() => removeIncompleteKsefInvoice(nip, month, invoice.ksefId));
-        }
+        for (const invoice of newInvoices)
+          await whileActive(() => removeIncompleteKsefInvoice(nip, month, invoice.ksefId));
         if (!result.hasMore) break;
         page += 1;
       }
@@ -232,6 +239,7 @@ export async function synchronizeKsefMonth(
         known.add(parent.ksefId);
         if (parent.kind === "correction") pending.push(parent);
       } catch (reason) {
+        rethrowKsefRateLimit(reason);
         failures.push(`${correction.ksefId}: brak faktury pierwotnej ${parentId} (${reason instanceof Error ? reason.message : "błąd KSeF"})`);
       }
     }

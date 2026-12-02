@@ -9,6 +9,7 @@ vi.mock("./parseMinimalFa3", () => ({ parseMinimalFa3: mocks.parse }));
 vi.mock("./incompleteKsefInvoices", () => ({ parseIncompleteKsefInvoice: mocks.preview, saveIncompleteKsefInvoice: mocks.savePreview, removeIncompleteKsefInvoice: mocks.removePreview }));
 vi.mock("./jsonInvoiceLedger", () => ({ readInvoiceLedger: mocks.read, persistInvoiceLedger: mocks.write, invalidateInvoiceMonth: mocks.invalidate }));
 vi.mock("./localCompany", () => ({ loadCompany: mocks.company }));
+import { KsefRateLimitError } from "./ksefRateLimit";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import type { KsefInvoice } from "./invoiceLedger";
 import { projectEffectiveInvoices } from "./effectiveInvoices";
@@ -97,6 +98,15 @@ describe("KSeF synchronization commit", () => {
     const repeated = await synchronizeKsefMonth(nip, "2026-11");
     expect(mocks.download).toHaveBeenCalledTimes(2);
     expect(repeated.invoices).toEqual(repaired.invoices);
+  });
+  it("persists a completed invoice before stopping on a rate limit", async () => {
+    mocks.list.mockResolvedValueOnce({invoices:[{ksefNumber:old.ksefId},{ksefNumber:"NEXT"},{ksefNumber:"LATER"}],hasMore:false});
+    mocks.download.mockResolvedValueOnce("<xml/>").mockRejectedValueOnce(new KsefRateLimitError(Date.now()+60000));
+    mocks.parse.mockReturnValueOnce(old);
+    await expect(synchronizeKsefMonth(nip,"2026-11")).rejects.toBeInstanceOf(KsefRateLimitError);
+    expect(mocks.download).toHaveBeenCalledTimes(2);
+    expect(mocks.write).toHaveBeenCalledTimes(1);
+    expect(mocks.write.mock.calls[0]?.[0].invoices).toHaveLength(1);
   });
   it("does not write after a company change", async () => {
     mocks.company.mockResolvedValue({nip:"0000000000"});

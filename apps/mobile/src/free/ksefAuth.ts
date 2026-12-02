@@ -5,6 +5,7 @@
  * SHA-256 encryption provider MUST be injected before this can be called from UI.
  * Tokens are never logged, persisted by this module, or placed in URLs.
  */
+import { assertKsefAvailable, registerKsefRateLimit } from "./ksefRateLimit";
 export type KsefEnvironment = "production" | "demo" | "test";
 const HOSTS: Record<KsefEnvironment, string> = {
   production: "https://api.ksef.mf.gov.pl",
@@ -55,6 +56,7 @@ export class KsefAuthClient {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    assertKsefAvailable();
     let response: Response;
     try {
       response = await this.transport(HOSTS[this.environment] + path, {
@@ -63,6 +65,7 @@ export class KsefAuthClient {
     } catch {
       throw new KsefAuthError("network");
     }
+    if (response.status === 429) throw registerKsefRateLimit(response.headers.get("Retry-After"));
     if (!response.ok) throw new KsefAuthError(response.status === 401 || response.status === 403 ? "denied" : "network");
     try { return await response.json() as T; }
     catch { throw new KsefAuthError("protocol"); }
