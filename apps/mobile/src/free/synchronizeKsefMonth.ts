@@ -158,12 +158,20 @@ export async function synchronizeKsefMonth(
           const xml = await reader
             .downloadXml(auth.accessToken, ref.ksefNumber)
             .catch((reason: unknown) => {
-              failures.push(
-                `${ref.ksefNumber}: Pobieranie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
-              );
+              const message = `Pobieranie XML: ${reason instanceof Error ? reason.message : "błąd"}`;
+              failures.push(`${ref.ksefNumber}: ${message}`);
               return null;
             });
-          if (xml === null) continue;
+          if (xml === null) {
+            // KSeF metadata still identifies exactly which document failed.
+            await whileActive(() => saveIncompleteKsefInvoice(nip, month, {
+              ksefId: ref.ksefNumber,
+              direction,
+              ...(ref.invoiceNumber ? { invoiceNumber: ref.invoiceNumber } : {}),
+              reason: "Nie udało się pobrać XML z KSeF",
+            }));
+            continue;
+          }
           try {
             const invoice = parseMinimalFa3(xml, ref.ksefNumber, nip, direction as InvoiceDirection);
             if (invoice.issueDate >= "2026-01-01")
