@@ -4,6 +4,7 @@ import type { SupplierVatRules } from "./purchaseVatRules";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
+import { readIncompleteKsefInvoices, type IncompleteKsefInvoice } from "./incompleteKsefInvoices";
 import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
 import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import {
@@ -170,6 +171,7 @@ export function LocalAccountingOverview({
   const [syncing, setSyncing] = useState(false);
   const syncInProgress = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState<IncompleteKsefInvoice[]>([]);
   const [syncProgress, setSyncProgress] = useState<string | null>(null);
   const [direction, setDirection] = useState<"all" | "issued" | "received">(
     "all",
@@ -180,6 +182,7 @@ export function LocalAccountingOverview({
     setLoadedNip(null);
     setLedger({ taxpayerNip: nip, invoices: [] });
     setCorrectionLinks({});
+    setIncomplete([]);
     setLoadError(null);
     void Promise.all([readInvoiceLedger(nip), loadCorrectionLinks(nip)])
       .then(([saved, links]) => {
@@ -228,6 +231,14 @@ export function LocalAccountingOverview({
       live = false;
     };
   }, [nip, month, latestMonth, factsRevision]);
+  useEffect(() => {
+    let live = true;
+    void readIncompleteKsefInvoices(nip, month)
+      .then(rows => { if (live) setIncomplete(rows); })
+      .catch(() => { if (live) setIncomplete([]); });
+    return () => { live = false; };
+  }, [nip, month]);
+
   async function sync(selectedMonthOnly = false) {
     if (syncInProgress.current) return;
     syncInProgress.current = true;
@@ -248,6 +259,7 @@ export function LocalAccountingOverview({
       ]);
       setLedger(saved);
       setCorrectionLinks(links);
+      setIncomplete(await readIncompleteKsefInvoices(nip, month));
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       try {
@@ -257,6 +269,7 @@ export function LocalAccountingOverview({
         ]);
         setLedger(saved);
         setCorrectionLinks(links);
+        setIncomplete(await readIncompleteKsefInvoices(nip, month));
         setSyncError(
           `Nie ukończono synchronizacji: ${message}. Zapisane faktury pozostają dostępne.`,
         );
@@ -633,6 +646,20 @@ export function LocalAccountingOverview({
                       Zapisane · sprzedaż {summary.issuedCount} · zakupy{" "}
                       {summary.receivedCount}
                     </Text>
+                    {incomplete.filter(item => direction === "all" || direction === item.direction).map(item => (
+                      <View key={item.ksefId} style={styles.card}>
+                        <Text style={styles.review}>Niepełne dane KSeF — nie uwzględniono w podatkach</Text>
+                        <Text style={styles.title}>{item.invoiceNumber ?? item.ksefId}</Text>
+                        <Text style={styles.muted}>KSeF: {item.ksefId}</Text>
+                        {item.issueDate ? <Text style={styles.muted}>Data: {item.issueDate}</Text> : null}
+                        {item.sellerName ? <Text style={styles.muted}>Sprzedawca: {item.sellerName}</Text> : null}
+                        {item.currency ? <Text style={styles.muted}>Waluta: {item.currency}</Text> : null}
+                        {item.netMinor !== undefined ? <Text style={styles.muted}>Netto (odczytane): {money(item.netMinor, item.currency ?? "zł")}</Text> : null}
+                        {item.vatMinor !== undefined ? <Text style={styles.muted}>VAT (odczytany): {money(item.vatMinor, item.currency ?? "zł")}</Text> : null}
+                        {item.grossMinor !== undefined ? <Text style={styles.muted}>Brutto (odczytane): {money(item.grossMinor, item.currency ?? "zł")}</Text> : null}
+                        <Text style={styles.error}>Brakujące / niepewne dane: {item.reason}</Text>
+                      </View>
+                    ))}
                     {projection.unresolved.map((issue) => (
                       <Text
                         accessibilityRole="alert"
