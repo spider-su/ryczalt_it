@@ -48,6 +48,7 @@ import type { MonthLiability } from "./monthlyPaymentStatus";
 import { freeColors as c } from "./freePalette";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
+import { taxFormSuggestions, copyableAmount } from "./taxFormSuggestions";
 import { formatMinorUnitsSummary as money } from "../utils/money";
 import { invoiceCounterparty } from "./counterpartyDirectory";
 
@@ -886,6 +887,19 @@ export function LocalAccountingOverview({
                 {mode === "taxes" ? (
                   <>
                     {taxRows}
+                    <View style={styles.card}>
+                      <Text style={styles.title}>Podpowiedzi do rozliczenia</Text>
+                      <Text style={styles.muted}>Szacunki na podstawie dostępnych danych. Sprawdź z właściwym formularzem przed wysłaniem. PIT: miesięczna wpłata, nie miesięczny PIT-28.</Text>
+                      {taxFormSuggestions(estimate).map(group => <View key={group.title}>
+                        <Text style={styles.title}>{group.title}</Text>
+                        {group.rows.map(row => <Pressable key={row.label} accessibilityRole="button"
+                          accessibilityLabel={"Kopiuj "+row.label} style={styles.taxRow}
+                          onPress={()=>void Clipboard.setStringAsync(copyableAmount(row.minor))}>
+                          <Text style={styles.muted}>{row.label}</Text>
+                          <Text style={styles.amount}>{money(row.minor,"zł")} · Kopiuj</Text>
+                        </Pressable>)}
+                      </View>)}
+                    </View>
                     <MonthPaymentStatus
                       key={`${nip}:${month}`}
                       nip={nip}

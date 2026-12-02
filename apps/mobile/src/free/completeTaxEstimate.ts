@@ -23,6 +23,7 @@ export type CompleteTaxEstimate = {
   zusPayableMinor?: string;
   independentZus?: boolean;
   vatOnly?: boolean;
+  formInputs?: { revenueMinor:string; socialDeductionMinor:string; healthDeductionMinor:string; taxableBasePln:string; outputVatMinor:string; inputVatMinor:string; socialDueMinor:string; healthDueMinor:string };
   breakdown?: {
     ksefRevenueMinor: string;
     recognizedRevenueMinor: string;
@@ -240,6 +241,16 @@ export function estimateCompleteTaxes(
     assumptions,
     ...(provisional.length ? { provisional } : {}),
     ...(breakdown ? { breakdown } : {}),
+    formInputs: {
+      revenueMinor:result.pit.revenueMinor.toString(),
+      socialDeductionMinor:result.zus.deductibleSocialMinor.toString(),
+      healthDeductionMinor:result.pit.healthDeductionMinor.toString(),
+      taxableBasePln:result.pit.taxableBasePln.toString(),
+      outputVatMinor:result.vat.output.toString(),
+      inputVatMinor:(entries.months.get(target)?.inputVat??0n).toString(),
+      socialDueMinor:result.zus.socialMinor.toString(),
+      healthDueMinor:result.zus.healthMinor.toString(),
+    },
     pitPayablePln: result.pitPayablePln.toString(),
     vatPayablePln: result.vatPayablePln.toString(),
     vatCarryForwardPln: result.vat.carryForward.toString(),
