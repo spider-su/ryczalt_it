@@ -105,9 +105,16 @@ export async function saveIncompleteKsefInvoice(
   await FS.makeDirectoryAsync(folder(nip, month), { intermediates: true });
   const temp = path + ".tmp";
   await FS.writeAsStringAsync(temp, JSON.stringify(preview));
-  try { await FS.moveAsync({ from: temp, to: path }); }
-  catch (reason) {
+  const backup = path + ".bak";
+  const exists = (await FS.getInfoAsync(path)).exists;
+  if (exists) await FS.moveAsync({ from: path, to: backup });
+  try {
+    await FS.moveAsync({ from: temp, to: path });
+    if (exists) await FS.deleteAsync(backup, { idempotent: true });
+  } catch (reason) {
     await FS.deleteAsync(temp, { idempotent: true });
+    if (exists && !(await FS.getInfoAsync(path)).exists)
+      await FS.moveAsync({ from: backup, to: path });
     throw reason;
   }
 }
