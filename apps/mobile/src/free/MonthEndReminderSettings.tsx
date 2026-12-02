@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import * as FS from "expo-file-system/legacy";
 import * as Notifications from "expo-notifications";
+import { localTaxReminderDates } from "./taxDeadlines";
+import { loadObligationMarks } from "./monthlyPaymentStatus";
 import { monthEndReminderDates } from "./monthEndReminderDates";
 import { freeColors as c } from "./freePalette";
 
@@ -36,6 +38,12 @@ async function reconcile(nip: string | null): Promise<void> {
   const desired = new Map(granted && nip ? monthEndReminderDates().map(({month,date}) => [
     KIND+":"+nip+":"+month+":"+date.getTime(), date
   ] as const) : []);
+    if(granted && nip){
+    for(const {month,key,date} of localTaxReminderDates()){
+      const marks=await loadObligationMarks(nip,month);
+      if(marks[key]===undefined) desired.set(KIND+":"+nip+":"+month+":"+key+":"+date.getTime(),date);
+    }
+  }
   const existing = await Notifications.getAllScheduledNotificationsAsync();
   const kept = new Set<string>();
   for (const notification of existing) {
@@ -48,9 +56,11 @@ async function reconcile(nip: string | null): Promise<void> {
   await Notifications.setNotificationChannelAsync(CHANNEL, {name:"Koniec miesiąca",importance:Notifications.AndroidImportance.DEFAULT});
   for (const [identifier,date] of desired) {
     if (kept.has(identifier)) continue;
+    const key=identifier.split(":")[3];
+    const payment=key==="pit"||key==="vat"||key==="zus";
     await Notifications.scheduleNotificationAsync({
       identifier,
-      content:{title:"Ryczałt IT — koniec miesiąca",body:"Wystaw faktury sprzedaży, sprawdź KSeF i zweryfikuj szacunki PIT, VAT i ZUS.",data:{kind:KIND}},
+      content:{title:payment?"Ryczałt IT — termin rozliczenia":"Ryczałt IT — koniec miesiąca",body:payment?"Sprawdź płatność "+key.toUpperCase()+" za "+identifier.split(":")[2]+". Termin za 3 dni.":"Wystaw faktury sprzedaży, sprawdź KSeF i zweryfikuj szacunki PIT, VAT i ZUS.",data:{kind:KIND}},
       trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date,channelId:CHANNEL}
     });
   }
@@ -89,7 +99,7 @@ export function MonthEndReminderSettings({nip}:{nip:string}) {
   }
   return <View style={{gap:12}}>
     <Text style={{color:c.text,fontWeight:"700",fontSize:18}}>Przypomnienie o fakturach</Text>
-    <Text style={{color:c.secondary}}>Ostatni dzień każdego miesiąca o 09:00 (czas lokalny urządzenia). Powiadomienie przypomina o wystawieniu faktur sprzedaży i sprawdzeniu rozliczeń. Nie wystawia faktur automatycznie.</Text>
+    <Text style={{color:c.secondary}}>Ostatni dzień każdego miesiąca o 09:00 (czas lokalny urządzenia). Powiadomienie przypomina o wystawieniu faktur sprzedaży i sprawdzeniu rozliczeń. Nie wystawia faktur automatycznie. Dodatkowo przypomina o sprawdzeniu PIT, VAT i ZUS trzy dni przed terminem płatności.</Text>
     <Pressable accessibilityRole="button" disabled={busy || Platform.OS !== "android"} onPress={()=>void toggle()} style={{padding:14,backgroundColor:c.accentSoft,borderRadius:12,opacity:busy?0.5:1}}>
       <Text style={{color:c.accent,fontWeight:"700"}}>{enabled?"Wyłącz przypomnienia":"Włącz przypomnienia"}</Text>
     </Pressable>

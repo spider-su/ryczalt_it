@@ -4,6 +4,8 @@ import { companyRevision, serializeCompanyWrite } from "./companyWrites";
 import { freeColors as c } from "./freePalette";
 import { loadCompany } from "./localCompany";
 import { inferMonthPaid, loadObligationMarks, saveObligationMarks, loadMonthPaymentMark, type ObligationMarks, type ObligationKey, type MonthLiability } from "./monthlyPaymentStatus";
+import { taxDeadline } from "./taxDeadlines";
+import { reconcileMonthEndReminders } from "./MonthEndReminderSettings";
 import { formatMinorUnitsSummary as money } from "../utils/money";
 type Props={nip:string;month:string;currentMonth:string;summaryOnly?:boolean;liability?:MonthLiability;beforeCorrections?:MonthLiability};
 const keys=["pit","vat","zus"] as const;
@@ -33,6 +35,7 @@ export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,liability
     if(updated[key]!==undefined)delete updated[key];else if(amount!==undefined)updated[key]=amount;
     await saveObligationMarks(nip,month,updated);return updated;
    });setMarks(next);
+   void reconcileMonthEndReminders(nip).catch(()=>undefined);
   }catch{setError("Nie można zapisać płatności.");}finally{writing.current=false;setBusy(false);}
  }
  const inferred=inferMonthPaid(month,currentMonth);
@@ -44,7 +47,7 @@ export function MonthPaymentStatus({nip,month,currentMonth,summaryOnly,liability
    const delta=baseline!==undefined&&amount!==undefined?BigInt(amount)-BigInt(baseline):0n;
    const status=recorded!==undefined?(delta!==0n?"Kwota zmieniona":amount===undefined?"Potwierdzono — brak bieżącego wyliczenia":"Potwierdzono"):legacy?"Dawne oznaczenie miesiąca":inferred?"Założono opłacenie":"Niepotwierdzona";
    return <View key={key} style={{gap:4}}>
-    <Text style={styles.status}>{key.toUpperCase()} · {status}{delta!==0n?" · różnica "+money(delta.toString(),"zł"):""}</Text>
+    <Text style={styles.status}>{key.toUpperCase()} · {status} · do {taxDeadline(month,key).toLocaleDateString("pl-PL")}{delta!==0n?" · różnica "+money(delta.toString(),"zł"):""}</Text>
     {!summaryOnly?<Pressable accessibilityRole="button" disabled={busy||(recorded===undefined&&amount===undefined)} onPress={()=>void toggle(key)} style={styles.button}>
       <Text style={styles.buttonText}>{recorded!==undefined?"Cofnij potwierdzenie":"Potwierdź płatność "+key.toUpperCase()}</Text>
     </Pressable>:null}
