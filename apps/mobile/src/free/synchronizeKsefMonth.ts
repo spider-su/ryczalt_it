@@ -4,6 +4,7 @@ import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { getKsefTokenForAuthentication } from "./ksefCredentials";
 import { KsefInvoiceReader } from "./ksefInvoiceReader";
 import { parseMinimalFa3 } from "./parseMinimalFa3";
+import { parseIncompleteKsefInvoice, saveIncompleteKsefInvoice, removeIncompleteKsefInvoice } from "./incompleteKsefInvoices";
 import { loadCorrectionLinks } from "./correctionLinks";
 import {
   readInvoiceLedger,
@@ -151,6 +152,7 @@ export async function synchronizeKsefMonth(
                 ledger = mergeKsefInvoices(ledger, [enriched]);
               }
             }
+            await whileActive(() => removeIncompleteKsefInvoice(nip, month, ref.ksefNumber));
             continue;
           }
           const xml = await reader
@@ -167,16 +169,25 @@ export async function synchronizeKsefMonth(
             if (invoice.issueDate >= "2026-01-01")
               newInvoices.push(ref.invoiceNumber ? { ...invoice, invoiceNumber: ref.invoiceNumber } : invoice);
           } catch (reason) {
-            failures.push(
-              `${ref.ksefNumber}: Parsowanie XML: ${reason instanceof Error ? reason.message : "błąd"}`,
-            );
+            const message = reason instanceof Error ? reason.message : "błąd";
+            // A partial document is diagnostic only, never an accounting input.
+            try {
+              const preview = parseIncompleteKsefInvoice(xml, ref.ksefNumber, nip, direction, message);
+              await whileActive(() => saveIncompleteKsefInvoice(nip, month, preview));
+            } catch {
+              // Invalid XML or mismatched taxpayer is unsafe even for display.
+            }
+            failures.push(`${ref.ksefNumber}: Parsowanie XML: ${message}`);
           }
         }
         ledger = mergeKsefInvoices(ledger, newInvoices);
-        if (newInvoices.length)
+        if (newInvoices.length) {
           await whileActive(() =>
             persistInvoiceLedger({ taxpayerNip: nip, invoices: newInvoices }),
           );
+          for (const invoice of newInvoices)
+            await whileActive(() => removeIncompleteKsefInvoice(nip, month, invoice.ksefId));
+        }
         if (!result.hasMore) break;
         page += 1;
       }
