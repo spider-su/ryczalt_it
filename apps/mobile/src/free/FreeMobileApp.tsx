@@ -359,6 +359,7 @@ function FreeContent() {
                   />
                 ))}
               </View>
+              <Text style={styles.groupLabel}>Krok {wizardSteps.indexOf(wizard) + 1} z {wizardSteps.length}</Text>
               {wizard !== "welcome" ? (
                 <Pressable
                   accessibilityRole="button"
@@ -465,6 +466,8 @@ function FreeContent() {
               <Text accessibilityRole="header" style={styles.heading}>
                 Ustawienia
               </Text>
+              <Text style={styles.groupLabel}>Firma i podatki</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="business-outline"
                 title="Dane firmy"
@@ -477,6 +480,9 @@ function FreeContent() {
                 subtitle="Ryczałt, VAT i składki ZUS"
                 onPress={() => openSettings("tax")}
               />
+              </View>
+              <Text style={styles.groupLabel}>Faktury i integracje</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="key-outline"
                 title="Połączenie z KSeF"
@@ -489,10 +495,13 @@ function FreeContent() {
                 subtitle="Zasady odliczenia VAT"
                 onPress={() => openSettings("suppliers")}
               />
+              </View>
+              <Text style={styles.groupLabel}>Aplikacja i prywatność</Text>
+              <View style={styles.settingsGroup}>
               <FreeListRow
                 icon="notifications-outline"
                 title="Przypomnienia"
-                subtitle="Wystawienie faktur na koniec miesiąca"
+                subtitle="Faktury i terminy podatkowe"
                 onPress={() => openSettings("reminders")}
               />
               <FreeListRow
@@ -500,6 +509,7 @@ function FreeContent() {
                 title="Dane lokalne i źródła"
                 onPress={() => openSettings("data")}
               />
+              </View>
             </>
           ) : null}
           {!wizard && company && section ? (
@@ -745,6 +755,8 @@ const styles = StyleSheet.create({
     borderBottomColor: c.border,
   },
   headerCopy: { flex: 1 },
+  settingsGroup: { gap: ui.space.xs },
+  groupLabel: { fontSize: 13, fontWeight: "700", color: c.secondary, marginTop: ui.space.sm },
   brandMark: {
     width: 38,
     height: 38,
