@@ -1,3 +1,4 @@
+import { formatMinorUnitsSummary, formatEditableMinorUnits as toDisplay } from "../utils/money";
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -15,10 +16,6 @@ type AmountField = (typeof fields)[number][0];
 const thisMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
-const toDisplay = (minor: string) => {
-  const value = BigInt(minor);
-  return `${value / 100n},${(value % 100n).toString().padStart(2, "0")}`;
 };
 const toMinor = (value: string): string => {
   if (!/^\d+(?:[,.]\d{1,2})?$/.test(value.trim()))
@@ -139,7 +136,7 @@ export function TaxSettingsWizard({
           <Text style={{fontSize:26,fontWeight:"800",color:c.text}}>Ryczałt 12%</Text>
           <Text style={styles.label}>VAT czynny · miesięczny</Text>
           <Text style={styles.hint}>{active.jdgActive===false?"JDG nieaktywna":active.qualifyingUop?"UoP + JDG":"JDG"}</Text>
-          <Text style={styles.hint}>Przychód poprzedniego roku: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":toDisplay(active.priorYearRevenueMinor)+" zł"}</Text>
+          <Text style={styles.hint}>Przychód poprzedniego roku: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":formatMinorUnitsSummary(active.priorYearRevenueMinor,"zł")}</Text>
         </>:null}
       </View>
       <Pressable accessibilityRole="button" style={styles.save} onPress={()=>{setMonth(thisMonth());copyPrevious();setEditing(true);}}><Text style={styles.saveText}>Zmień konfigurację</Text></Pressable>
@@ -213,7 +210,7 @@ export function TaxSettingsWizard({
           setValues((old) => ({ ...old, [key]: v }));
           setSaved(false);
         }}
-        placeholder="0,00"
+        placeholder="0"
       />
       <Text style={styles.hint}>
         Szacunek składki zdrowotnej według przychodu poprzedniego roku po odliczeniu właściwych składek społecznych. Puste pole lub 0 oznacza domyślny najwyższy próg (powyżej 300 tys. zł). Metoda uproszczona wymaga spełnienia warunków ZUS i rozliczenia rocznego.

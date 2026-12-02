@@ -21,8 +21,17 @@ export function formatMinorUnits(minor: string, currency: string): string {
   return `${value < 0n ? "−" : ""}${(absolute / 100n).toLocaleString("pl-PL")},${(absolute % 100n).toString().padStart(2, "0")} ${currency}`;
 }
 
-/** Compact presentation consistent with ryczalt formatPlnSummary: omit only zero groszy. */
+/** Whole currency units for read-only displays; truncate toward zero, never alter stored minor units. */
 export function formatMinorUnitsSummary(minor: string, currency: string): string {
-  const exact = formatMinorUnits(minor, currency);
-  return BigInt(minor) % 100n === 0n ? exact.replace(/,00(?= )/, "") : exact;
+  const whole = BigInt(minor) / 100n;
+  const absolute = whole < 0n ? -whole : whole;
+  return `${whole < 0n ? "−" : ""}${absolute.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} ${currency}`;
+}
+
+/** Exact editable decimal: omit zero groszy, but retain nonzero groszy on save. */
+export function formatEditableMinorUnits(minor: string): string {
+  const value = BigInt(minor);
+  const absolute = value < 0n ? -value : value;
+  const cents = absolute % 100n;
+  return `${value < 0n ? "-" : ""}${absolute / 100n}${cents === 0n ? "" : "," + cents.toString().padStart(2, "0")}`;
 }

@@ -1,3 +1,4 @@
+import { formatEditableMinorUnits as display } from "../utils/money";
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -9,10 +10,6 @@ function minor(value: string): string {
     throw new Error("Wprowadź potwierdzoną kwotę PLN (lub 0)");
   const [whole, cents = ""] = clean.split(".");
   return (BigInt(whole!) * 100n + BigInt(cents.padEnd(2, "0"))).toString();
-}
-function display(value: string): string {
-  const n = BigInt(value);
-  return `${n / 100n},${(n % 100n).toString().padStart(2, "0")}`;
 }
 export function MonthlyTaxFactsEditor({
   nip,
@@ -31,7 +28,7 @@ export function MonthlyTaxFactsEditor({
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     let live = true;
-    setVat(month === "2026-01" ? "0,00" : "");
+    setVat(month === "2026-01" ? "0" : "");
     setSocial("");
     setHealth("");
     setRevenue("");
