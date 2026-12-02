@@ -7,8 +7,10 @@ import * as Clipboard from "expo-clipboard";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { readIncompleteKsefInvoices, type IncompleteKsefInvoice } from "./incompleteKsefInvoices";
 import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
-import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
+import { findKsefRateLimit, restoreKsefCooldown } from "./ksefRateLimit";
+import { readKsefSyncState, writeKsefSyncState, type KsefSyncState } from "./ksefSyncState";
 import {
+  AppState,
   BackHandler,
   Pressable,
   ScrollView,
@@ -172,6 +174,24 @@ export function LocalAccountingOverview({
   const [syncing, setSyncing] = useState(false);
   const syncInProgress = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<KsefSyncState | null>(null);
+  const [clock, setClock] = useState(Date.now);
+  const [foreground, setForeground] = useState(AppState.currentState === "active");
+  const remaining = Math.max(0, Math.ceil(((syncState?.retryAt ?? 0) - clock) / 1000));
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => { setForeground(state === "active"); setClock(Date.now()); });
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => { subscription.remove(); clearInterval(timer); };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void readKsefSyncState(nip).then(state => {
+      if (!live) return;
+      if (state.retryAt) restoreKsefCooldown(state.retryAt);
+      setSyncState(state);
+    }).catch(() => { if (live) { setSyncState({}); setSyncError("Nie można odczytać stanu synchronizacji."); } });
+    return () => { live = false; };
+  }, [nip]);
   const [incomplete, setIncomplete] = useState<IncompleteKsefInvoice[]>([]);
   const [expandedIncomplete, setExpandedIncomplete] = useState<string | null>(null);
   const [copiedIncomplete, setCopiedIncomplete] = useState<string | null>(null);
@@ -242,20 +262,18 @@ export function LocalAccountingOverview({
     return () => { live = false; };
   }, [nip, month]);
 
-  async function sync(selectedMonthOnly = false) {
-    if (syncInProgress.current) return;
+  async function sync() {
+    if (syncInProgress.current || !syncState || (syncState.retryAt ?? 0) > Date.now()) return;
     syncInProgress.current = true;
     setSyncing(true);
     setSyncError(null);
     try {
-      if (selectedMonthOnly) {
-        setSyncProgress(`Synchronizacja miesiąca: ${month}`);
-        await synchronizeKsefMonth(nip, month);
-      } else {
-        await synchronizeKsefHistory(nip, (current, total, target) =>
-          setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
-        );
-      }
+      await synchronizeKsefHistory(nip, (current, total, target) =>
+        setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
+      );
+      const completed = { completedAt: new Date().toISOString() };
+      await writeKsefSyncState(nip, completed);
+      setSyncState(completed);
       const [saved, links] = await Promise.all([
         readInvoiceLedger(nip),
         loadCorrectionLinks(nip),
@@ -264,7 +282,12 @@ export function LocalAccountingOverview({
       setCorrectionLinks(links);
       setIncomplete(await readIncompleteKsefInvoices(nip, month));
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : String(reason);
+      const limit = findKsefRateLimit(reason);
+      const nextState: KsefSyncState = { ...(syncState.completedAt ? {completedAt:syncState.completedAt} : {}), ...(limit ? {retryAt:limit.retryAt} : {}) };
+      setSyncState(nextState);
+      let stateWriteFailed = false;
+      try { await writeKsefSyncState(nip, nextState); } catch { stateWriteFailed = true; }
+      const message = (reason instanceof Error ? reason.message : String(reason)) + (stateWriteFailed ? ". Nie zapisano stanu synchronizacji" : "");
       try {
         const [saved, links] = await Promise.all([
           readInvoiceLedger(nip),
@@ -286,6 +309,10 @@ export function LocalAccountingOverview({
       setSyncing(false);
     }
   }
+  const resumeSync = useEffectEvent(() => { void sync(); });
+  useEffect(() => {
+    if (syncState?.retryAt && remaining === 0 && !syncing && foreground && active && !offline && credential === "saved" && loadedNip === nip && !loadError) resumeSync();
+  }, [syncState, remaining, syncing, foreground, active, offline, credential, loadedNip, nip, loadError]);
   const startWizardSync = useEffectEvent(() => {
     onSyncStarted();
     if (credential === "saved" && !offline && !loadError) void sync();
@@ -293,12 +320,13 @@ export function LocalAccountingOverview({
   useEffect(() => {
     if (
       startSync &&
+      syncState !== null &&
       active &&
       credential !== "loading" &&
       (loadedNip === nip || loadError)
     )
       startWizardSync();
-  }, [startSync, active, credential, loadedNip, loadError, nip]);
+  }, [startSync, active, credential, loadedNip, loadError, nip, syncState]);
 
   const projection = useMemo(
     () => projectEffectiveInvoices(ledger.invoices.filter(invoice => invoice.issueDate >= "2026-01-01"), correctionLinks),
@@ -349,7 +377,9 @@ export function LocalAccountingOverview({
   );
   const syncLabel = syncing
     ? "Synchronizacja KSeF"
-    : offline
+    : remaining > 0
+      ? "Synchronizacja wstrzymana — limit KSeF"
+      : offline
       ? "Tryb offline"
       : syncError
         ? "Nie ukończono importu"
@@ -362,8 +392,12 @@ export function LocalAccountingOverview({
               : "Miesiąc przed synchronizacją";
   const syncDetail =
     syncProgress ??
-    (syncedAt
-      ? `Ostatni pełny import: ${formatSync(syncedAt)}`
+    (remaining > 0
+      ? `Wznowienie za ${Math.floor(remaining / 60)} min ${remaining % 60} s. Połączenie zostanie wznowione w aktywnej aplikacji.`
+      : syncState?.completedAt
+      ? `Ostatnia pełna synchronizacja: ${formatSync(syncState.completedAt)}`
+      : syncedAt
+      ? `Ostatni zakończony import miesiąca: ${formatSync(syncedAt)}`
       : monthly.length
         ? "Zapisane faktury są dostępne."
         : "Brak potwierdzonego wyniku importu.");
@@ -437,11 +471,13 @@ export function LocalAccountingOverview({
         label={
           syncing
             ? "Synchronizacja…"
+            : remaining > 0
+              ? "Oczekiwanie na KSeF…"
             : syncError
               ? "Ponów synchronizację"
               : "Synchronizuj z KSeF"
         }
-        disabled={syncing || offline}
+        disabled={syncing || offline || !syncState || remaining > 0}
         onPress={() => void sync()}
       />
     ) : (
@@ -619,13 +655,6 @@ export function LocalAccountingOverview({
                 {mode === "invoices" ? (
                   <>
                     {syncAction}
-                    {credential === "saved" ? (
-                      <Button
-                        label="Odśwież wybrany miesiąc"
-                        disabled={syncing || offline}
-                        onPress={() => void sync(true)}
-                      />
-                    ) : null}
                     <View style={styles.filters}>
                       {(
                         [
