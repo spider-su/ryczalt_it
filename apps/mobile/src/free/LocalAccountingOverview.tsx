@@ -116,6 +116,8 @@ export function LocalAccountingOverview({
   const [factsRevision, setFactsRevision] = useState(0);
   const [annualView,setAnnualView]=useState(false);
   const [showForecast,setShowForecast]=useState(false);
+  useEffect(()=>{if(mode!=="home")setShowForecast(false);},[mode]);
+  useEffect(()=>{if(!active||mode!=="home"||!showForecast)return;const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{setShowForecast(false);return true;});return()=>subscription.remove();},[active,mode,showForecast]);
   const [paymentRevision,setPaymentRevision]=useState(0);
   const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
   useEffect(()=>{
@@ -538,6 +540,10 @@ export function LocalAccountingOverview({
     "pl-PL",
     { month: "long", year: "numeric", timeZone: "UTC" },
   );
+  if(mode==="home"&&showForecast)return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Button label="‹ Pulpit" onPress={()=>setShowForecast(false)}/>
+    <View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>
+  </ScrollView>;
   return (
     <View style={styles.container}>
       {loadedNip === nip && !loadError ? (
@@ -635,9 +641,8 @@ export function LocalAccountingOverview({
                   <>
                     <View style={styles.quickActions}>
                       <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
-                      <Button label={showForecast?"Ukryj kalkulator B2B":"Kalkulator B2B"} onPress={()=>setShowForecast(v=>!v)}/>
+                      <Button label="Kalkulator B2B" onPress={()=>setShowForecast(true)}/>
                     </View>
-                    {showForecast?<View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>:null}
                     {annualView?<View style={styles.card}>
                       <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
