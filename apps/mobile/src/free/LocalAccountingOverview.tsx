@@ -1117,16 +1117,14 @@ export function LocalAccountingOverview({
                       <Text style={total === "—" ? styles.title : styles.total}>{total === "—" ? "Brak pełnego wyliczenia" : total}</Text>
                       {total !== "—" && !liability ? <Text style={styles.review}>Wstępny szacunek</Text> : null}
                     </View>
-                    {obligationKeys.map((key) => {
+                    <View style={styles.card}>{obligationKeys.map((key) => {
                       const value = paymentEstimates[key];
                       const records = paymentHistory?.[month];
                       const status = !records ? "Stan płatności niedostępny"
                         : describePayment(records.marks[key], liability?.[key], records.legacy);
-                      return <FreeListRow key={key} icon="calendar-outline" title={obligationLabels[key]}
-                        subtitle={`${value === undefined ? "Kwota do ustalenia" : `${liability ? "Szacunek" : "Wstępny szacunek"}: ${money(value, "zł")}`} · ${status}
-Termin: ${taxDeadline(month, key).toLocaleDateString("pl-PL")}`}
-                        onPress={() => openObligation(key)} />;
-                    })}
+                      return <Pressable key={key} accessibilityRole="button" onPress={()=>openObligation(key)} style={[styles.taxRow,styles.touchRow]}><View style={styles.rowText}><Text style={styles.title}>{obligationLabels[key]}</Text><Text style={styles.muted}>{taxDeadline(month,key).toLocaleDateString("pl-PL")} · {status}</Text></View><Text style={styles.amount}>{value===undefined?"—":money(value,"zł")}</Text><Ionicons name="chevron-forward" size={16} color={c.secondary}/></Pressable>;
+                    })}</View>
+                    {paymentStatus()}
                     <Button label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
                     <View style={styles.card}>
                       <Text style={styles.title}>Podpowiedzi do rozliczenia</Text>
@@ -1136,12 +1134,11 @@ Termin: ${taxDeadline(month, key).toLocaleDateString("pl-PL")}`}
                         {group.rows.map(row => <Pressable key={row.label} accessibilityRole="button"
                           accessibilityLabel={"Kopiuj "+row.label} style={styles.taxRow}
                           onPress={()=>void Clipboard.setStringAsync(copyableAmount(row.minor))}>
-                          <Text style={styles.muted}>{row.label}</Text>
-                          <Text style={styles.amount}>{money(row.minor,"zł")} · Kopiuj</Text>
+                          <Text style={[styles.muted,styles.rowText]}>{row.label}</Text>
+                          <Text style={styles.amount}>{money(row.minor,"zł")}</Text><Ionicons name="copy-outline" size={18} color={c.secondary}/>
                         </Pressable>)}
                       </View>)}
                     </View>
-                    {paymentStatus()}
                     {syncRow}
                     {settingsError ? (
                       <Text accessibilityRole="alert" style={styles.error}>
