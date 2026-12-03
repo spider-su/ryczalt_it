@@ -546,6 +546,7 @@ function FreeContent() {
               </View>
               <Text style={styles.groupLabel}>Faktury i integracje</Text>
               <View style={styles.settingsGroup}>
+              <FreeListRow icon="people-outline" title="Kontrahenci" subtitle="Klienci i dostawcy" onPress={()=>navigate("counterparties")} />
               <FreeListRow
                 icon="key-outline"
                 title="Połączenie z KSeF"
