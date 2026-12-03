@@ -1,4 +1,4 @@
-import { manualAmounts, potentialDuplicate } from "./manualInvoices";
+import { manualAmounts, potentialDuplicate, manualDirection } from "./manualInvoices";
 import type { InvoiceLedger, KsefInvoice } from "./invoiceLedger";
 import { projectEffectiveInvoices, invoiceDisplayMonth } from "./effectiveInvoices";
 
@@ -31,19 +31,24 @@ export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: 
     projection.unresolved.length || items.some((invoice) => invoice.currency !== "PLN") ? null :
       items.reduce((total, invoice) => total + BigInt(invoice[field]), 0n).toString();
   const manual=(ledger.manualInvoices??[]).filter(i=>i.month===month&&!potentialDuplicate(i,ledger.invoices));
-  const costs=manual.reduce((total,i)=>total+manualAmounts(i).net,0n);
+  const sales=manual.filter(i=>manualDirection(i)==="issued");
+  const purchases=manual.filter(i=>manualDirection(i)==="received");
+  const salesNet=sales.reduce((total,i)=>total+manualAmounts(i).net,0n);
+  const salesVat=sales.reduce((total,i)=>total+manualAmounts(i).output,0n);
+  const addSales=(value:string|null,extra:bigint)=>value===null?null:(BigInt(value)+extra).toString();
+  const costs=purchases.reduce((total,i)=>total+manualAmounts(i).net,0n);
   const addManual=(value:string|null)=>value===null?null:(BigInt(value)+costs).toString();
   return {
     month,
-    issuedCount: issued.length,
-    receivedCount: received.length + manual.length,
+    issuedCount: issued.length+sales.length,
+    receivedCount: received.length + purchases.length,
     unclassifiedCount: invoices.filter((invoice) => invoice.classification === "unclassified").length,
     foreignCurrencyCount: invoices.filter((invoice) => invoice.currency !== "PLN").length,
-    issuedNetPlnMinor: sum(issued, "netMinor"),
-    issuedVatPlnMinor: sum(issued, "vatMinor"),
+    issuedNetPlnMinor: addSales(sum(issued, "netMinor"),salesNet),
+    issuedVatPlnMinor: addSales(sum(issued, "vatMinor"),salesVat),
     receivedNetPlnMinor: addManual(sum(received, "netMinor")),
     receivedVatPlnMinor: sum(received, "vatMinor"),
-    issuedGrossPlnMinor: sum(issued, "grossMinor"),
+    issuedGrossPlnMinor: addSales(sum(issued, "grossMinor"),salesNet+salesVat),
     receivedGrossPlnMinor: addManual(sum(received, "grossMinor")),
   };
 }
