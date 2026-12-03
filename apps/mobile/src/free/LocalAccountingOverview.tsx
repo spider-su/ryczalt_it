@@ -87,6 +87,7 @@ type Props = {
   mode: WorkspaceMode;
   active: boolean;
   startSync: boolean;
+  refreshRequest: number;
   notificationObligation: ObligationKey | null;
   onNotificationOpened: () => void;
   onSyncStarted: () => void;
@@ -105,6 +106,7 @@ export function LocalAccountingOverview({
   mode,
   active,
   startSync,
+  refreshRequest,
   notificationObligation,
   onNotificationOpened,
   onSyncStarted,
@@ -427,6 +429,18 @@ export function LocalAccountingOverview({
     )
       startWizardSync();
   }, [startSync, active, credential, loadedNip, loadError, nip, syncState]);
+
+  const handledRefresh = useRef(0);
+  const refreshSelected = useEffectEvent(() => {
+    setAnnualView(false);
+    setPanel("sync");
+    void sync(month);
+  });
+  useEffect(() => {
+    if (!active || refreshRequest === 0 || handledRefresh.current === refreshRequest) return;
+    handledRefresh.current = refreshRequest;
+    refreshSelected();
+  }, [active, refreshRequest]);
 
   const projection = useMemo(
     () => projectEffectiveInvoices(ledger.invoices.filter(invoice => invoice.issueDate >= "2026-01-01"), correctionLinks),

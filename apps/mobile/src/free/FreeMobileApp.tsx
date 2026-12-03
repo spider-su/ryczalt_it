@@ -96,6 +96,7 @@ function FreeContent() {
   const [wizard, setWizard] = useState<WizardStep | null>("welcome");
   const [hasToken, setHasToken] = useState(false);
   const [firstSync, setFirstSync] = useState(false);
+  const [refreshRequest,setRefreshRequest]=useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -356,6 +357,7 @@ function FreeContent() {
             </Text>
           ) : null}
         </View>
+        {tabsVisible && screen !== "settings" ? <Pressable accessibilityRole="button" accessibilityLabel="Odśwież faktury KSeF" onPress={()=>setRefreshRequest(v=>v+1)} style={styles.refreshButton}><Ionicons name="refresh-outline" size={24} color={c.accent}/></Pressable>:null}
       </View>
       {company && !loading && !wizard ? (
         <View
@@ -370,6 +372,7 @@ function FreeContent() {
             mode={workspace}
             active={screen !== "settings"}
             startSync={firstSync}
+            refreshRequest={refreshRequest}
             notificationObligation={notificationObligation}
             onNotificationOpened={() => setNotificationObligation(null)}
             onSyncStarted={() => setFirstSync(false)}
@@ -828,6 +831,7 @@ const styles = StyleSheet.create({
     borderBottomColor: c.border,
   },
   headerCopy: { flex: 1 },
+  refreshButton: {minWidth:48,minHeight:48,alignItems:"center",justifyContent:"center"},
   wizardCaption: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: ui.space.sm },
   wizardPrivacy: { fontSize: 12, color: c.secondary },
   settingsGroup: { gap: ui.space.xs },
