@@ -490,7 +490,7 @@ export function LocalAccountingOverview({
     (!query || [item.invoiceNumber, item.ksefId].some(value => value?.toLocaleLowerCase("pl").includes(query))),
   );
   const monthIssues = projection.unresolved.filter(issue => documents.get(issue.ksefId)?.issueDate.startsWith(month));
-  const nearest = nextPayments?.find(item => !item.overdue) ?? nextPayments?.at(-1);
+  
   const syncedAt = ledger.synchronizedMonths?.[month];
   const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
   const hasSourceInvoices = monthly.length > 0 || ledger.invoices.some((invoice) =>
@@ -814,7 +814,7 @@ export function LocalAccountingOverview({
                           </Text>
                           <Text style={styles.muted}>
                             {earnings
-                              ? "Na podstawie faktur. Po zakupach oraz szacowanych podatkach i składkach."
+                              ? "Po zakupach, podatkach i składkach."
                               : !syncedAt
                                 ? "Najpierw zakończ import faktur za ten miesiąc."
                                 : estimate.missing[0] ?? "Sprawdź dane rozliczenia za ten miesiąc."}
@@ -831,7 +831,11 @@ export function LocalAccountingOverview({
                             <Button primary label="Przejrzyj faktury" onPress={() => onNavigate("invoices")} />
                           : <Button primary label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
                         ) : null}
-                        {nearest ? paymentRow(nearest) : null}
+                        {earnings ? <View style={styles.metricPair}>
+<View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Przychód netto</Text><Text style={styles.amount}>{summary.issuedNetPlnMinor===null?"—":money(summary.issuedNetPlnMinor,"zł")}</Text></View>
+<View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Podatki i ZUS</Text><Text style={styles.amount}>{total}</Text></View>
+</View>:null}
+{nextPayments?.length ? <View style={styles.card}><Text style={styles.title}>Najbliższe płatności</Text>{nextPayments.slice(0,3).map(paymentRow)}<Button label="Wszystkie terminy" onPress={()=>setPanel("reminders")}/></View>:null}
                         {syncRow}
                     <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
                     {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
@@ -1288,6 +1292,7 @@ const styles = StyleSheet.create({
     textTransform: "capitalize",
   },
   heading: { ...ui.type.title, color: c.text },
+  metricPair: {flexDirection:"row",gap:8},
   pageHeading: { flexDirection: "row", alignItems: "center", gap: ui.space.sm },
   heroAmount: { fontSize: 34 },
   detailDivider: { height: 1, backgroundColor: c.border, marginVertical: ui.space.sm },
