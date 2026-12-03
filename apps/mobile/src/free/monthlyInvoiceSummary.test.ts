@@ -31,3 +31,25 @@ describe("KSeF monthly invoice facts", () => {
     expect(result.receivedCount).toBe(1);
   });
 });
+
+it("keeps September and October sales separate after October corrections", () => {
+  const sep: KsefInvoice = {...base, ksefId:"SEP", issueDate:"2026-10-15", saleDate:"2026-09-30", netMinor:"3000000", vatMinor:"690000", grossMinor:"3690000"};
+  const oct: KsefInvoice = {...sep,ksefId:"OCT",issueDate:"2026-10-30",saleDate:"2026-10-30"};
+  const correction = (id:string, root:KsefInvoice):KsefInvoice => ({...root,ksefId:id,kind:"correction",issueDate:"2026-10-31",correctionOf:root.ksefId,correctionAmountMode:"delta",netMinor:"-250000",vatMinor:"-57500",grossMinor:"-307500"});
+  const ledger={taxpayerNip:base.taxpayerNip,invoices:[sep,oct,correction("C1",sep),correction("C2",oct)]};
+  for(const month of ["2026-09","2026-10"]) {
+    const result=summarizeKsefMonth(ledger,month);
+    expect(result.issuedCount).toBe(1);
+    expect(result.issuedGrossPlnMinor).toBe("3382500");
+  }
+  expect(summarizeKsefMonth(ledger,"2026-11").issuedCount).toBe(0);
+});
+it("uses a corrected sale date and preserves purchase issue month",()=>{
+  const original:KsefInvoice={...base,issueDate:"2026-10-15",saleDate:"2026-10-01"};
+  const corrected:KsefInvoice={...original,ksefId:"C",kind:"correction",correctionOf:original.ksefId,correctionAmountMode:"delta",correctedSaleDate:"2026-09-30",netMinor:"0",vatMinor:"0",grossMinor:"0"};
+  const purchase:KsefInvoice={...original,ksefId:"P",direction:"received",saleDate:"2026-09-30"};
+  const ledger={taxpayerNip:base.taxpayerNip,invoices:[original,corrected,purchase]};
+  expect(summarizeKsefMonth(ledger,"2026-09").issuedCount).toBe(1);
+  expect(summarizeKsefMonth(ledger,"2026-10").issuedCount).toBe(0);
+  expect(summarizeKsefMonth(ledger,"2026-10").receivedCount).toBe(1);
+});

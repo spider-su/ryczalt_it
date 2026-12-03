@@ -26,7 +26,7 @@ import { AnnualEarningsChart } from "./AnnualEarningsChart";
 import { annualEarnings } from "./annualEarnings";
 import { monthlyEarnings } from "./monthlyEarnings";
 import { summarizeKsefMonth } from "./monthlyInvoiceSummary";
-import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
+import { hasCorrectionAmounts, projectEffectiveInvoices, invoiceDisplayMonth } from "./effectiveInvoices";
 import { loadCorrectionLinks } from "./correctionLinks";
 import {
   loadTaxSettings,
@@ -466,14 +466,14 @@ export function LocalAccountingOverview({
     return upcomingPayments(periods,latestMonth,new Date());
   },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const monthly = projection.invoices.filter((invoice) =>
-    invoice.issueDate.startsWith(month),
+    invoiceDisplayMonth(invoice) === month,
   );
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const query = invoiceSearch.trim().toLocaleLowerCase("pl");
   const visible = monthly.filter(invoice => {
     if (direction !== "all" && invoice.direction !== direction) return false;
     const party = invoiceCounterparty(invoice);
-    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,party?.name,party?.nip,
+    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,invoice.saleDate,party?.name,party?.nip,
       money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
   });
   const visibleIncomplete = incomplete.filter(item =>
@@ -484,7 +484,7 @@ export function LocalAccountingOverview({
   const nearest = nextPayments?.find(item => !item.overdue) ?? nextPayments?.at(-1);
   const syncedAt = ledger.synchronizedMonths?.[month];
   const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
-  const hasSourceInvoices = ledger.invoices.some((invoice) =>
+  const hasSourceInvoices = monthly.length > 0 || ledger.invoices.some((invoice) =>
     invoice.issueDate.startsWith(month),
   );
   const syncLabel = syncing
@@ -968,7 +968,7 @@ export function LocalAccountingOverview({
                                     (invoice.direction === "issued" ? "Sprzedaż" : "Zakup")}
                                 </Text>
                                 <Text style={styles.muted}>
-                                  {invoice.issueDate}
+                                  {invoice.direction === "issued" ? invoice.saleDate ?? invoice.issueDate : invoice.issueDate}
                                   {invoice.invoiceNumber
                                     ? invoice.direction === "issued"
                                       ? " · Sprzedaż"
@@ -1000,6 +1000,10 @@ export function LocalAccountingOverview({
                                 <View style={styles.detailDivider}/>
                                 <Text style={styles.title}>Dokument KSeF</Text>
                                 <Text selectable style={styles.muted}>{original.ksefId}</Text>
+                                <Text style={styles.muted}>Data wystawienia: {original.issueDate}</Text>
+                                {original.direction === "issued" && original.saleDate ? (
+                                  <Text style={styles.muted}>Data sprzedaży: {original.saleDate}</Text>
+                                ) : null}
                                 {([["Netto", original.netMinor], ["VAT", original.vatMinor], ["Brutto", original.grossMinor]] as const).map(([label, value]) => (
                                   <View key={label} style={styles.taxRow}>
                                     <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{formatMinorUnits(value, original.currency)}</Text>
@@ -1008,6 +1012,9 @@ export function LocalAccountingOverview({
                                 {invoice.correctionCount ? <View style={styles.card}>
                                   <Text style={styles.title}>Kwoty po korektach</Text>
                                   <Text style={styles.muted}>Ostatnia korekta: {invoice.lastCorrectionDate}</Text>
+                                  {invoice.direction === "issued" && invoice.saleDate && invoice.saleDate !== original.saleDate ? (
+                                    <Text style={styles.muted}>Data sprzedaży po korekcie: {invoice.saleDate}</Text>
+                                  ) : null}
                                   {([["Netto", invoice.netMinor], ["VAT", invoice.vatMinor], ["Brutto", invoice.grossMinor]] as const).map(([label, value]) => (
                                     <View key={label} style={styles.taxRow}>
                                       <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{formatMinorUnits(value, invoice.currency)}</Text>
