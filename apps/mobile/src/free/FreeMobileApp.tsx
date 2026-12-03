@@ -1,7 +1,9 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
 import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
 import { changeCompany } from "./companyWrites";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { MonthEndReminderSettings, reconcileMonthEndReminders } from "./MonthEndReminderSettings";
 import {
   ActivityIndicator,
@@ -9,6 +11,7 @@ import {
   Alert,
   BackHandler,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,6 +35,8 @@ import {
   LocalAccountingOverview,
   type WorkspaceMode,
 } from "./LocalAccountingOverview";
+import { MONTH_END_REMINDER_KIND, reminderRoute } from "./monthEndReminderDates";
+import type { ObligationKey } from "./monthlyPaymentStatus";
 import { deleteInvoiceLedger } from "./jsonInvoiceLedger";
 import { TaxSettingsWizard } from "./TaxSettingsWizard";
 import { loadTaxSettings } from "./taxSettings";
@@ -41,7 +46,18 @@ import { FreeListRow, type FreeIcon } from "./FreeListRow";
 import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
 type Screen = WorkspaceMode | "settings";
-type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders";
+type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders" | "help";
+const workspacePreference = "ryczalt-it:workspace-view";
+type PersistedTab = "home" | "invoices" | "taxes";
+function restoredWorkspace(raw: string | null, latest: string): { month: string; tab: PersistedTab } {
+  const result: { month: string; tab: PersistedTab } = { month: latest, tab: "home" };
+  if (!raw) return result;
+  const [period, tab] = raw.split("|");
+  if (period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && period >= "2026-01" && period <= latest) result.month = period;
+  if (tab === "home" || tab === "invoices" || tab === "taxes") result.tab = tab;
+  return result;
+}
+
 const wizardSteps = ["welcome", "company", "tax", "ksef", "ready"] as const;
 type WizardStep = (typeof wizardSteps)[number];
 const tabs = [
@@ -73,6 +89,9 @@ function FreeContent() {
   const [month, setMonth] = useState(currentMonth);
   const [section, setSection] = useState<SettingsSection | null>(null);
   const [supplier, setSupplier] = useState<string | null>(null);
+  const [settingsFromWorkspace, setSettingsFromWorkspace] = useState(false);
+  const [helpFromPrivacy, setHelpFromPrivacy] = useState(false);
+  const [notificationObligation, setNotificationObligation] = useState<ObligationKey | null>(null);
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [wizard, setWizard] = useState<WizardStep | null>("welcome");
   const [hasToken, setHasToken] = useState(false);
@@ -82,6 +101,29 @@ function FreeContent() {
   const [error, setError] = useState<string | null>(null);
 
   const reminderNip = company && !wizard ? company.nip : null;
+  const openNotification = useEffectEvent((notification: Notifications.NotificationResponse | null, owner: string) => {
+    if (notification?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const request = notification.notification.request;
+    if (request.content.data?.kind !== MONTH_END_REMINDER_KIND) return;
+    const route = reminderRoute(request.identifier, owner, currentMonth());
+    Notifications.clearLastNotificationResponse();
+    if (!route) return;
+    setMonth(route.month);
+    setNotificationObligation(route.obligation);
+    navigate(route.obligation ? "taxes" : "home");
+  });
+  useEffect(() => {
+    if (Platform.OS !== "android" || !reminderNip || loading) return;
+    const subscription = Notifications.addNotificationResponseReceivedListener(response => openNotification(response, reminderNip));
+    openNotification(Notifications.getLastNotificationResponse(), reminderNip);
+    return () => subscription.remove();
+  }, [reminderNip, loading]);
+
+  useEffect(() => {
+    if (loading || !reminderNip) return;
+    const tab = workspace === "counterparties" ? "invoices" : workspace;
+    void AsyncStorage.setItem(workspacePreference, `${month}|${tab}`).catch(() => undefined);
+  }, [loading, reminderNip, month, workspace]);
   useEffect(() => {
     if (loading) return;
     const reconcile = () => { void reconcileMonthEndReminders(reminderNip).catch(() => undefined); };
@@ -97,11 +139,15 @@ function FreeContent() {
     setScreen(target);
     setSection(null);
     setSupplier(null);
+    setSettingsFromWorkspace(false);
+    setHelpFromPrivacy(false);
     setError(null);
   }
 
   function openSettings(target: SettingsSection, supplierNip?: string) {
     setSupplier(supplierNip ?? null);
+    setSettingsFromWorkspace(screen !== "settings");
+    setHelpFromPrivacy(false);
     setSection(target);
     setScreen("settings");
     setError(null);
@@ -123,7 +169,10 @@ function FreeContent() {
           if (!previous) return false;
           setError(null);
           setWizard(previous);
-        } else if (screen === "settings" && section && !supplier) {
+        } else if (screen === "settings" && section === "help" && helpFromPrivacy) {
+          setSection("data");
+          setHelpFromPrivacy(false);
+        } else if (screen === "settings" && section && !settingsFromWorkspace) {
           setSection(null);
         } else if (screen === "settings") {
           setSettingsRevision((value) => value + 1);
@@ -138,7 +187,7 @@ function FreeContent() {
       },
     );
     return () => subscription.remove();
-  }, [busy, loading, screen, section, supplier, wizard, workspace]);
+  }, [busy, helpFromPrivacy, loading, screen, section, settingsFromWorkspace, wizard, workspace]);
 
   useEffect(() => {
     let live = true;
@@ -148,6 +197,11 @@ function FreeContent() {
         setCompany(saved);
         setNip(saved.nip);
         if (!saved.onboardingPending) {
+          const prefs = restoredWorkspace(await AsyncStorage.getItem(workspacePreference).catch(() => null), currentMonth());
+          if (!live) return;
+          setMonth(prefs.month);
+          setWorkspace(prefs.tab);
+          setScreen(prefs.tab);
           setWizard(null);
           return;
         }
@@ -247,7 +301,7 @@ function FreeContent() {
   function erase() {
     Alert.alert(
       "Usuń dane firmy?",
-      "Spowoduje to usunięcie lokalnego profilu firmy, tokenu KSeF i zapisanych faktur tej firmy.",
+      "Usunie lokalny profil firmy, zapisane faktury tej firmy i token na tym urządzeniu. Dokumenty w KSeF pozostaną dostępne.",
       [
         { text: "Anuluj", style: "cancel" },
         {
@@ -268,6 +322,8 @@ function FreeContent() {
                 setError(null);
                 setWizard("welcome");
                 setFirstSync(false);
+                setMonth(currentMonth());
+                void AsyncStorage.removeItem(workspacePreference).catch(() => undefined);
                 navigate("home");
               })
               .catch(() => setError("Nie udało się usunąć danych."));
@@ -314,6 +370,8 @@ function FreeContent() {
             mode={workspace}
             active={screen !== "settings"}
             startSync={firstSync}
+            notificationObligation={notificationObligation}
+            onNotificationOpened={() => setNotificationObligation(null)}
             onSyncStarted={() => setFirstSync(false)}
             month={month}
             onMonthChange={setMonth}
@@ -380,11 +438,10 @@ function FreeContent() {
               {wizard === "welcome" ? (
                 <>
                   <Text accessibilityRole="header" style={styles.welcome}>
-                    Witaj w Ryczałt IT
+                    Rozliczenia Twojej firmy
                   </Text>
                   <Text style={styles.muted}>
-                    Faktury KSeF i miesięczne rozliczenia Twojej firmy na jednym
-                    urządzeniu.
+                    Faktury KSeF, szacunki podatków i terminy w jednym miejscu.
                   </Text>
                   <View style={styles.card}>
                     <Ionicons
@@ -509,29 +566,34 @@ function FreeContent() {
               />
               <FreeListRow
                 icon="shield-checkmark-outline"
-                title="Dane lokalne i źródła"
+                title="Dane lokalne i prywatność"
                 onPress={() => openSettings("data")}
               />
+              <FreeListRow icon="help-circle-outline" title="Pomoc i źródła" onPress={() => openSettings("help")} />
               </View>
             </>
           ) : null}
           {!wizard && company && section ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() =>
-                supplier ? navigate("counterparties") : setSection(null)
-              }
+              onPress={() => {
+                if (section === "help" && helpFromPrivacy) {
+                  setHelpFromPrivacy(false);
+                  setSection("data");
+                } else if (settingsFromWorkspace) navigate(workspace);
+                else setSection(null);
+              }}
               style={styles.link}
             >
               <Text style={styles.back}>
-                {supplier ? "‹ Kontrahenci" : "‹ Ustawienia"}
+                {section === "help" && helpFromPrivacy ? "‹ Dane lokalne" : settingsFromWorkspace ? "‹ Wróć" : "‹ Ustawienia"}
               </Text>
             </Pressable>
           ) : null}
           {!loading &&
           (wizard === "company" || (!wizard && section === "company")) ? (
             <>
-              <Text style={styles.heading}>Twoja firma</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{wizard ? "Dodaj firmę" : "Dane firmy"}</Text>
               <Text style={styles.muted}>
                 Wpisz NIP, aby pobrać dane z oficjalnego Wykazu podatników VAT
                 Ministerstwa Finansów. Nie jest to logowanie ani potwierdzenie
@@ -582,15 +644,7 @@ function FreeContent() {
                       disabled={busy}
                       onPress={() => moveWizard("tax")}
                     />
-                  ) : (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={erase}
-                      style={styles.link}
-                    >
-                      <Text style={styles.danger}>Usuń lokalny profil</Text>
-                    </Pressable>
-                  )}
+                  ) : null}
                 </View>
               ) : null}
             </>
@@ -613,12 +667,28 @@ function FreeContent() {
           {!wizard && section === "data" ? (
             <>
               <Text accessibilityRole="header" style={styles.heading}>
-                Dane lokalne i źródła
+                Dane lokalne i prywatność
               </Text>
               <Text style={styles.muted}>
                 Profil firmy, faktury i rozliczenia są zapisane na urządzeniu.
                 Token KSeF jest przechowywany w bezpiecznej pamięci.
               </Text>
+              <View style={styles.card}>
+                <Text style={styles.heading}>Zmiana urządzenia</Text>
+                <Text style={styles.muted}>
+                  Faktury możesz ponownie pobrać z KSeF. Ponowny import nie odtworzy danych rozliczeń, wyjątków VAT ani oznaczeń płatności zapisanych na poprzednim urządzeniu.
+                </Text>
+              </View>
+              <FreeListRow icon="help-circle-outline" title="Pomoc i źródła" onPress={() => { setHelpFromPrivacy(true); setSection("help"); }} />
+              <Pressable accessibilityRole="button" onPress={erase} style={styles.link}>
+                <Text style={styles.danger}>Usuń lokalny profil</Text>
+              </Pressable>
+            </>
+          ) : null}
+          {!wizard && section === "help" ? (
+            <>
+              <Text accessibilityRole="header" style={styles.heading}>Pomoc i źródła</Text>
+              <Text style={styles.muted}>Przy problemach z KSeF sprawdź dostęp do odczytu i datę ostatniego importu. W zgłoszeniu nie podawaj tokenu ani danych faktur.</Text>
               <Text style={styles.muted}>
                 Ryczałt IT jest niezależną aplikacją. Nie reprezentuje
                 Ministerstwa Finansów ani innego organu administracji

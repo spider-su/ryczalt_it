@@ -19,3 +19,14 @@ describe("durable KSeF synchronization state", () => {
     expect(await readKsefSyncState("1111111111")).toEqual({completedAt:state.completedAt});
   });
 });
+
+it("restores a paused month import without turning it into a history import", async () => {
+  const nip = "3333333333";
+  const retryAt = Date.now() + 60_000;
+  await writeKsefSyncState(nip, { retryAt, retryMonth: "2026-11" });
+  expect(await readKsefSyncState(nip)).toEqual({ retryAt, retryMonth: "2026-11" });
+  await writeKsefSyncState(nip, { retryAt, retryMonth: "2026-00" });
+  expect(await readKsefSyncState(nip)).toEqual({ retryAt });
+  await writeKsefSyncState(nip, { retryMonth: "2026-11" });
+  expect(await readKsefSyncState(nip)).toEqual({});
+});

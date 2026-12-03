@@ -24,10 +24,6 @@ function monthIndex(month: string): number {
   return Number(month.slice(0, 4)) * 12 + Number(month.slice(5));
 }
 
-export function inferMonthPaid(month: string, currentMonth: string): boolean {
-  return monthIndex(currentMonth) - monthIndex(month) > 2;
-}
-
 function markerPath(nip: string, month: string): string {
   monthIndex(month);
   if (!/^\d{10}$/.test(nip) || month < "2026-01")
@@ -100,6 +96,20 @@ export async function loadObligationMarks(nip:string, month:string):Promise<Obli
   }
   return result;
 }
+export async function loadPaymentRecords(nip: string, month: string) {
+  const [marks, old] = await Promise.all([
+    loadObligationMarks(nip, month),
+    loadMonthPaymentMark(nip, month),
+  ]);
+  return { marks, legacy: Boolean(old && !old.liability) };
+}
+
+export function describePayment(recorded: string | undefined, current: string | undefined, legacy = false): string {
+  if (recorded === undefined) return legacy ? "Dawne oznaczenie miesiąca · bez kwoty" : "Brak potwierdzenia płatności";
+  if (current === undefined) return "Zapisano płatność · brak bieżącego wyliczenia";
+  return recorded === current ? "Oznaczono jako zapłacone" : "Kwota zmieniona po zapisaniu płatności";
+}
+
 export async function saveObligationMarks(nip:string,month:string,marks:ObligationMarks):Promise<void> {
   const path=markerPath(nip,month).replace("payment-status.json","obligation-payments.json");
   for(const key of keys) if(marks[key]!==undefined&&!/^\d+$/.test(marks[key]!)) throw Error("Invalid obligation amount");
