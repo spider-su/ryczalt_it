@@ -1,3 +1,4 @@
+import {manualCounterparties, searchManualCounterparties} from "./manualCounterparties";
 import {useState} from "react";
 import {Alert,Pressable,Text,TextInput,View} from "react-native";
 import {freeColors as c} from "./freePalette";
@@ -6,9 +7,11 @@ import {fetchNbpRate} from "./nbpInvoiceFx";
 import {monthEnd,parseManualAmount,manualAmounts,potentialDuplicate,validateManual,manualDirection,manualMarket,type ManualInvoice} from "./manualInvoices";
 import {saveManualInvoice} from "./manualInvoiceStorage";
 import type {KsefInvoice} from "./invoiceLedger";
-export function ManualInvoiceEditor({nip,month,existing,ksef,onSaved,onClose}:{nip:string;month:string;existing?:ManualInvoice;ksef:readonly KsefInvoice[];onSaved:(rows:ManualInvoice[])=>void;onClose:()=>void}){
+export function ManualInvoiceEditor({nip,month,existing,ksef,manual,onSaved,onClose}:{nip:string;month:string;existing?:ManualInvoice;ksef:readonly KsefInvoice[];manual:readonly ManualInvoice[];onSaved:(rows:ManualInvoice[])=>void;onClose:()=>void}){
  const [direction,setDirection]=useState<"issued"|"received">(existing?manualDirection(existing):"issued"),[market,setMarket]=useState<"PL"|"EU">(existing?manualMarket(existing):"PL");
  const [supplier,setSupplier]=useState(existing?.supplier??""),[vatId,setVatId]=useState(existing?.vatId??""),[number,setNumber]=useState(existing?.number??""),[amount,setAmount]=useState(existing?formatEditableMinorUnits(existing.netMinor):"");
+ const [partyPicker,setPartyPicker]=useState(false),[partySearch,setPartySearch]=useState(""),[creating,setCreating]=useState(!existing);
+ const parties=searchManualCounterparties(manualCounterparties(ksef,manual),partySearch);
  const [currency,setCurrency]=useState<ManualInvoice["currency"]>(existing?.currency??"PLN"),[kind,setKind]=useState<ManualInvoice["kind"]>(existing?.kind??"service"),[rate,setRate]=useState<ManualInvoice["vatRate"]>(existing?.vatRate??23),[deduction,setDeduction]=useState<ManualInvoice["deduction"]>(existing?.deduction??100);
  const [date,setDate]=useState(existing?.taxDate??monthEnd(month)),[advanced,setAdvanced]=useState(existing?.kind==="goods"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[preview,setPreview]=useState<ManualInvoice|null>(null);
  const field=(label:string,value:string,set:(v:string)=>void)=><View style={{gap:4}}><Text style={{color:c.secondary}}>{label}</Text><TextInput accessibilityLabel={label} editable={!busy} value={value} onChangeText={v=>{set(v);setPreview(null);}} style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text,backgroundColor:c.surface}}/></View>;
@@ -30,7 +33,18 @@ export function ManualInvoiceEditor({nip,month,existing,ksef,onSaved,onClose}:{n
  <Text style={{fontWeight:"700",fontSize:18,color:c.text}}>Faktura spoza KSeF · {month.slice(5)}/{month.slice(0,4)}</Text>
  {choices(["issued","received"] as const,direction,v=>{setDirection(v);setMarket(v==="issued"?"PL":"EU");setCurrency(v==="issued"?"PLN":"EUR");setKind("service");setRate(23);})}
  {direction==="issued"?choices(["PL","EU"] as const,market,v=>{setMarket(v);setCurrency(v==="PL"?"PLN":"EUR");}):null}
- {field("Kontrahent",supplier,setSupplier)}{field("VAT UE / NIP",vatId,setVatId)}{field("Numer faktury",number,setNumber)}
+ <Text style={{color:c.secondary}}>{direction==="issued"?"Klient":"Dostawca"}</Text>
+ {supplier&&vatId&&!creating?<View style={{padding:12,borderRadius:12,backgroundColor:c.surfaceMuted,gap:4}}><Text style={{color:c.text,fontWeight:"700"}}>{supplier}</Text><Text style={{color:c.secondary}}>{vatId}</Text>{button("Edytuj dane kontrahenta",()=>{setCreating(true);setPreview(null);})}</View>:null}
+ {button(partyPicker?"Zamknij listę":"Wybierz kontrahenta",()=>{setPartyPicker(v=>!v);setPartySearch("");})}
+ {partyPicker?<View style={{gap:6}}>
+ {field("Szukaj po nazwie lub NIP",partySearch,setPartySearch)}
+ {parties.slice(0,20).map(p=><Pressable key={p.vatId} accessibilityRole="button" disabled={busy} onPress={()=>{setSupplier(p.name);setVatId(p.vatId);setCreating(false);setPartyPicker(false);setPreview(null);}} style={{padding:12,borderRadius:10,backgroundColor:c.surfaceMuted}}><Text style={{color:c.text,fontWeight:"600"}}>{p.name}</Text><Text style={{color:c.secondary}}>{p.vatId}</Text></Pressable>)}
+ {parties.length===0?<Text style={{color:c.secondary}}>Brak kontrahentów.</Text>:null}
+ {parties.length>20?<Text style={{color:c.secondary}}>Zawęź wyszukiwanie.</Text>:null}
+ </View>:null}
+ {button("+ Nowy kontrahent",()=>{setSupplier("");setVatId("");setCreating(true);setPartyPicker(false);setPreview(null);})}
+ {creating||!supplier||!vatId?<>{field("Nazwa kontrahenta",supplier,setSupplier)}{field("VAT UE / NIP",vatId,setVatId)}<Text style={{color:c.secondary}}>Kontrahent będzie dostępny przy następnej fakturze po zapisaniu dokumentu.</Text></>:null}
+ {field("Numer faktury",number,setNumber)}
  {direction==="received"?choices(["service","goods"] as const,kind,v=>{setKind(v);if(v==="goods")setAdvanced(true);}):null}
  {field("Kwota netto",amount,setAmount)}{choices(["EUR","USD","PLN"] as const,currency,setCurrency)}
  {direction==="issued"&&market==="EU"?<Text>Usługi B2B UE · odwrotne obciążenie (NP, bez polskiego VAT). Potwierdź miejsce świadczenia i status VAT kontrahenta.</Text>:<><Text>Polska stawka VAT (%)</Text>{choices([23,8,5,0] as const,rate,setRate)}</>}

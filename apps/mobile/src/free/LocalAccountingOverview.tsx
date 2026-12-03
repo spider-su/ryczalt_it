@@ -835,7 +835,7 @@ export function LocalAccountingOverview({
                         {syncRow}
                     <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
                     {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
-                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
+                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} manual={manualRows??[]} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
                         <FreeListRow icon="documents-outline" title="Faktury w tym miesiącu"
                           subtitle={syncedAt || hasSourceInvoices ? `Sprzedaż: ${summary.issuedCount} · Zakupy: ${summary.receivedCount}` : "Brak potwierdzonego importu"}
                           onPress={() => onNavigate("invoices")} />
@@ -863,7 +863,7 @@ export function LocalAccountingOverview({
                     {!invoiceDetail ? <>
                     {syncRow}
                     <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
-                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
+                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} manual={manualRows??[]} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
                     <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
                       placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);closeInvoice();}}
                       style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text}} />
