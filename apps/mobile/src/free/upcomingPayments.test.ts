@@ -12,3 +12,13 @@ describe("upcoming payments",()=>{
   expect(upcomingPayments([{month:"2026-11",estimate:{missing:["PIT"]},marks:{}}],"2026-12",new Date(2026,11,2)).every(r=>r.amountMinor===null)).toBe(true);
  });
 });
+
+it("keeps historical estimates without a stored payment visible and distinguishes missing amounts", () => {
+  const rows = upcomingPayments([
+    { month: "2026-07", estimate: { missing: ["VAT"], pitPayablePln: "100" }, marks: {} },
+    { month: "2026-08", estimate: { missing: [], pitPayablePln: "150" }, marks: { pit: "15000" } },
+  ], "2026-12", new Date(2026, 11, 2));
+  expect(rows.map(({ month, key, amountMinor, provisional }) => ({ month, key, amountMinor, provisional }))).toEqual([
+    { month: "2026-07", key: "pit", amountMinor: "10000", provisional: true },
+  ]);
+});
