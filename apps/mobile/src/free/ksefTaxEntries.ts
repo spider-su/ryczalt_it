@@ -1,3 +1,4 @@
+import { manualAmounts, potentialDuplicate } from "./manualInvoices";
 import { hasCorrectionAmounts, projectEffectiveInvoices } from "./effectiveInvoices";
 import type { KsefInvoice, InvoiceLedger } from "./invoiceLedger";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
@@ -109,6 +110,13 @@ export function ksefTaxEntries(
     }
     for (const [month, vat] of automaticVat)
       bucket(month).inputVat += vehicle ? vat < 0n ? -((-vat + 1n) / 2n) : (vat + 1n) / 2n : vat;
+  }
+  for(const invoice of ledger.manualInvoices??[]) {
+    if(invoice.month>target)continue;
+    if(potentialDuplicate(invoice,ledger.invoices)){missing.push("Możliwy duplikat faktury spoza KSeF: "+invoice.number);continue;}
+    const amount=manualAmounts(invoice);
+    bucket(invoice.month).outputVat+=amount.output;
+    bucket(invoice.month).inputVat+=amount.input;
   }
   return { months, missing, provisional };
 }
