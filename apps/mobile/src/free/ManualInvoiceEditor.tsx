@@ -10,12 +10,12 @@ import type {KsefInvoice} from "./invoiceLedger";
 export function ManualInvoiceEditor({nip,month,existing,ksef,manual,onSaved,onClose}:{nip:string;month:string;existing?:ManualInvoice;ksef:readonly KsefInvoice[];manual:readonly ManualInvoice[];onSaved:(rows:ManualInvoice[])=>void;onClose:()=>void}){
  const [direction,setDirection]=useState<"issued"|"received">(existing?manualDirection(existing):"issued"),[market,setMarket]=useState<"PL"|"EU">(existing?manualMarket(existing):"PL");
  const [supplier,setSupplier]=useState(existing?.supplier??""),[vatId,setVatId]=useState(existing?.vatId??""),[number,setNumber]=useState(existing?.number??""),[amount,setAmount]=useState(existing?formatEditableMinorUnits(existing.netMinor):"");
- const [partyPicker,setPartyPicker]=useState(false),[partySearch,setPartySearch]=useState(""),[creating,setCreating]=useState(!existing);
+ const [partyPicker,setPartyPicker]=useState(false),[partySearch,setPartySearch]=useState(""),[creating,setCreating]=useState(false);
  const parties=searchManualCounterparties(manualCounterparties(ksef,manual),partySearch);
  const [currency,setCurrency]=useState<ManualInvoice["currency"]>(existing?.currency??"PLN"),[kind,setKind]=useState<ManualInvoice["kind"]>(existing?.kind??"service"),[rate,setRate]=useState<ManualInvoice["vatRate"]>(existing?.vatRate??23),[deduction,setDeduction]=useState<ManualInvoice["deduction"]>(existing?.deduction??100);
  const [date,setDate]=useState(existing?.taxDate??monthEnd(month)),[advanced,setAdvanced]=useState(existing?.kind==="goods"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[preview,setPreview]=useState<ManualInvoice|null>(null);
- const field=(label:string,value:string,set:(v:string)=>void)=><View style={{gap:4}}><Text style={{color:c.secondary}}>{label}</Text><TextInput accessibilityLabel={label} editable={!busy} value={value} onChangeText={v=>{set(v);setPreview(null);}} style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text,backgroundColor:c.surface}}/></View>;
- const choices=<T extends string|number>(values:readonly T[],value:T,set:(v:T)=>void)=><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{values.map(v=><Pressable key={v} disabled={busy} accessibilityRole="button" accessibilityState={{selected:v===value}} onPress={()=>{set(v);setPreview(null);}} style={{padding:12,borderRadius:10,backgroundColor:v===value?c.accentSoft:c.surfaceMuted}}><Text style={{color:c.text}}>{v==="issued"?"Sprzedaż":v==="received"?"Zakup":v==="service"?"Import usług UE":v==="goods"?"WNT":v}</Text></Pressable>)}</View>;
+ const field=(label:string,value:string,set:(v:string)=>void,decimal=false)=><View style={{gap:4}}><Text style={{color:c.secondary}}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={decimal?"decimal-pad":"default"} editable={!busy} value={value} onChangeText={v=>{set(v);setPreview(null);}} style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text,backgroundColor:c.surface}}/></View>;
+ const choices=<T extends string|number>(values:readonly T[],value:T,set:(v:T)=>void)=><View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{values.map(v=><Pressable key={v} disabled={busy} accessibilityRole="button" accessibilityState={{selected:v===value}} onPress={()=>{set(v);setPreview(null);}} style={{padding:10,minHeight:48,justifyContent:"center",flexGrow:1,borderRadius:10,backgroundColor:v===value?c.accentSoft:c.surfaceMuted}}><Text style={{color:v===value?c.accent:c.text,fontWeight:"600",textAlign:"center"}}>{v==="issued"?"Sprzedaż":v==="received"?"Zakup":v==="service"?"Import usług UE":v==="goods"?"WNT":v==="PL"?"Polska":v==="EU"?"UE":v}</Text></Pressable>)}</View>;
  async function prepare(){
  setBusy(true);setError("");try{
  if(!supplier.trim()||!vatId.trim()||!number.trim())throw Error("Uzupełnij dane kontrahenta i numer faktury");
@@ -43,12 +43,12 @@ export function ManualInvoiceEditor({nip,month,existing,ksef,manual,onSaved,onCl
  {parties.length>20?<Text style={{color:c.secondary}}>Zawęź wyszukiwanie.</Text>:null}
  </View>:null}
  {button("+ Nowy kontrahent",()=>{setSupplier("");setVatId("");setCreating(true);setPartyPicker(false);setPreview(null);})}
- {creating||!supplier||!vatId?<>{field("Nazwa kontrahenta",supplier,setSupplier)}{field("VAT UE / NIP",vatId,setVatId)}<Text style={{color:c.secondary}}>Kontrahent będzie dostępny przy następnej fakturze po zapisaniu dokumentu.</Text></>:null}
+ {creating?<>{field("Nazwa kontrahenta",supplier,setSupplier)}{field("VAT UE / NIP",vatId,setVatId)}<Text style={{color:c.secondary}}>Kontrahent będzie dostępny przy następnej fakturze po zapisaniu dokumentu.</Text></>:null}
  {field("Numer faktury",number,setNumber)}
  {direction==="received"?choices(["service","goods"] as const,kind,v=>{setKind(v);if(v==="goods")setAdvanced(true);}):null}
- {field("Kwota netto",amount,setAmount)}{choices(["EUR","USD","PLN"] as const,currency,setCurrency)}
- {direction==="issued"&&market==="EU"?<Text>Usługi B2B UE · odwrotne obciążenie (NP, bez polskiego VAT). Potwierdź miejsce świadczenia i status VAT kontrahenta.</Text>:<><Text>Polska stawka VAT (%)</Text>{choices([23,8,5,0] as const,rate,setRate)}</>}
- {direction==="received"?<><Text>Odliczenie VAT (%)</Text>{choices([100,50,0] as const,deduction,setDeduction)}</>:null}
+ <View style={{gap:6}}>{field("Kwota netto",amount,setAmount,true)}{choices(["PLN","EUR","USD"] as const,currency,setCurrency)}</View>
+ {direction==="issued"&&market==="EU"?<Text>Usługi B2B UE · odwrotne obciążenie (NP, bez polskiego VAT). Potwierdź miejsce świadczenia i status VAT kontrahenta.</Text>:<><Text style={{color:c.secondary}}>Polska stawka VAT (%)</Text>{choices([23,8,5,0] as const,rate,setRate)}</>}
+ {direction==="received"?<><Text style={{color:c.secondary}}>Odliczenie VAT (%)</Text>{choices([100,50,0] as const,deduction,setDeduction)}</>:null}
  {button("Opcje zaawansowane · data podatkowa",()=>setAdvanced(v=>!v))}
  {advanced||kind==="goods"?field("Data obowiązku podatkowego (RRRR-MM-DD)",date,setDate):<Text>Usługa miesięczna: {date} · kurs NBP z poprzedniego dnia roboczego.</Text>}
  <Text style={{color:c.secondary}}>{direction==="issued"?"Potwierdź okres sprzedaży, właściwą stawkę VAT i prawo do wystawienia faktury poza KSeF. Sprzedaż UE dotyczy usług B2B.":"Potwierdź import usług lub WNT oraz właściwy okres i stawkę VAT. Kwota netto bez zagranicznego VAT."}</Text>
