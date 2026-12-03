@@ -7,6 +7,7 @@ import * as Clipboard from "expo-clipboard";
 import { readInvoiceLedger } from "./jsonInvoiceLedger";
 import { readIncompleteKsefInvoices, type IncompleteKsefInvoice } from "./incompleteKsefInvoices";
 import { synchronizeKsefHistory } from "./synchronizeKsefHistory";
+import { synchronizeKsefMonth } from "./synchronizeKsefMonth";
 import { findKsefRateLimit, restoreKsefCooldown } from "./ksefRateLimit";
 import { readKsefSyncState, writeKsefSyncState, type KsefSyncState } from "./ksefSyncState";
 import {
@@ -43,20 +44,21 @@ import {
   type InvoiceReview,
 } from "./monthlyInvoiceReview";
 import { InvoiceReviewEditor } from "./InvoiceReviewEditor";
-import { MonthPaymentStatus } from "./MonthPaymentStatus";
+import { MonthPaymentStatus, obligationLabels } from "./MonthPaymentStatus";
 import { MonthlyTaxFactsEditor } from "./MonthlyTaxFactsEditor";
 import { loadKsefCredentialMetadata } from "./ksefCredentials";
 import { useNetworkState } from "expo-network";
 import { sourceReview } from "./ksefTaxEntries";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
-import { loadObligationMarks, type ObligationMarks, type MonthLiability } from "./monthlyPaymentStatus";
+import { describePayment, loadPaymentRecords, type MonthLiability, type ObligationKey } from "./monthlyPaymentStatus";
 import { upcomingPayments } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
 import { freeUi as ui } from "./freeUi";
 import { FreeListRow } from "./FreeListRow";
 import { LocalCounterparties } from "./LocalCounterparties";
 import { taxFormSuggestions, copyableAmount } from "./taxFormSuggestions";
-import { formatMinorUnitsSummary as money } from "../utils/money";
+import { formatMinorUnits, formatMinorUnitsSummary as money } from "../utils/money";
+import { taxDeadline } from "./taxDeadlines";
 import { invoiceCounterparty } from "./counterpartyDirectory";
 
 export function monthOffset(month: string, delta: number): string {
@@ -68,12 +70,22 @@ export function monthOffset(month: string, delta: number): string {
   return next < "2026-01" ? "2026-01" : next;
 }
 type AccountingMode = "home" | "invoices" | "taxes";
+type Panel = "month" | "sync" | "year" | "forecast" | "reminders" | "obligation" | "facts";
+const obligationKeys = ["pit", "vat", "zus"] as const;
+
+function formatMonth(month: string) {
+  return new Date(`${month}-01T12:00:00Z`).toLocaleDateString("pl-PL", {
+    month: "long", year: "numeric", timeZone: "UTC",
+  });
+}
 export type WorkspaceMode = AccountingMode | "counterparties";
 type Props = {
   nip: string;
   mode: WorkspaceMode;
   active: boolean;
   startSync: boolean;
+  notificationObligation: ObligationKey | null;
+  onNotificationOpened: () => void;
   onSyncStarted: () => void;
   month: string;
   latestMonth: string;
@@ -81,7 +93,7 @@ type Props = {
   settingsRevision: number;
   onNavigate: (screen: WorkspaceMode) => void;
   onSettings: (
-    section: "tax" | "ksef" | "suppliers",
+    section: "tax" | "ksef" | "suppliers" | "reminders",
     supplierNip?: string,
   ) => void;
 };
@@ -90,6 +102,8 @@ export function LocalAccountingOverview({
   mode,
   active,
   startSync,
+  notificationObligation,
+  onNotificationOpened,
   onSyncStarted,
   month,
   latestMonth,
@@ -109,22 +123,55 @@ export function LocalAccountingOverview({
   const [settingsError, setSettingsError] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [expandedIncomplete, setExpandedIncomplete] = useState<string | null>(null);
+  const [invoiceSection, setInvoiceSection] = useState<"review" | "corrections" | null>(null);
+  const [showIncomeBreakdown, setShowIncomeBreakdown] = useState(false);
   const [partyFocus, setPartyFocus] =
     useState<ReturnType<typeof invoiceCounterparty>>(null);
-  const [showFacts, setShowFacts] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [factsRevision, setFactsRevision] = useState(0);
-  const [annualView,setAnnualView]=useState(false);
-  const [showForecast,setShowForecast]=useState(false);
-  useEffect(()=>{if(mode!=="home")setShowForecast(false);},[mode]);
-  useEffect(()=>{if(!active||mode!=="home"||!showForecast)return;const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{setShowForecast(false);return true;});return()=>subscription.remove();},[active,mode,showForecast]);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [obligation, setObligation] = useState<ObligationKey>("pit");
+  const [fromReminders, setFromReminders] = useState(false);
+  const [factsFromObligation, setFactsFromObligation] = useState(false);
+  const annualView = panel === "year";
+
+  function backFromPanel() {
+    if (panel === "facts" && factsFromObligation) setPanel("obligation");
+    else if (panel === "obligation" && fromReminders) setPanel("reminders");
+    else setPanel(null);
+  }
+  const closePanel = useEffectEvent(backFromPanel);
+  const [panelMode, setPanelMode] = useState(mode);
+  if (panelMode !== mode) {
+    setPanelMode(mode);
+    setPanel(null);
+  }
+  useEffect(() => {
+    if (!active || !panel) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      closePanel();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [active, panel]);
+  const openNotification = useEffectEvent((key: ObligationKey) => {
+    setObligation(key);
+    setFromReminders(false);
+    setPanel("obligation");
+    onNotificationOpened();
+  });
+  useEffect(() => {
+    if (active && mode === "taxes" && notificationObligation) openNotification(notificationObligation);
+  }, [active, mode, notificationObligation]);
+
   const [paymentRevision,setPaymentRevision]=useState(0);
-  const [paymentHistory,setPaymentHistory]=useState<Record<string,ObligationMarks>|null>(null);
+  const [paymentHistory,setPaymentHistory]=useState<Record<string, Awaited<ReturnType<typeof loadPaymentRecords>>> | null>(null);
   useEffect(()=>{
     let live=true;
     setPaymentHistory(null);
     const periods=monthsSince2026(latestMonth);
-    void Promise.all(periods.map(async m=>[m,await loadObligationMarks(nip,m)] as const))
+    void Promise.all(periods.map(async m=>[m,await loadPaymentRecords(nip,m)] as const))
       .then(rows=>{if(live)setPaymentHistory(Object.fromEntries(rows));})
       .catch(()=>{if(live)setPaymentHistory(null);});
     return()=>{live=false;};
@@ -165,17 +212,18 @@ export function LocalAccountingOverview({
     };
   }, [nip, settingsRevision]);
 
+  const backFromInvoice = useEffectEvent(returnFromInvoice);
   useEffect(() => {
-    if (!active || mode !== "invoices" || expanded === null) return;
+    if (!active || mode !== "invoices" || (expanded === null && expandedIncomplete === null) || panel) return;
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        setExpanded(null);
+        backFromInvoice();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [active, mode, expanded]);
+  }, [active, mode, expanded, expandedIncomplete, panel]);
 
   const [ledger, setLedger] = useState<InvoiceLedger>({
     taxpayerNip: nip,
@@ -216,9 +264,9 @@ export function LocalAccountingOverview({
     return () => { live = false; };
   }, [nip]);
   const [incomplete, setIncomplete] = useState<IncompleteKsefInvoice[]>([]);
-  const [expandedIncomplete, setExpandedIncomplete] = useState<string | null>(null);
   const [copiedIncomplete, setCopiedIncomplete] = useState<string | null>(null);
   const [syncProgress, setSyncProgress] = useState<string | null>(null);
+  const [syncRevision, setSyncRevision] = useState(0);
   const [direction, setDirection] = useState<"all" | "issued" | "received">(
     "all",
   );
@@ -283,33 +331,50 @@ export function LocalAccountingOverview({
       .then(rows => { if (live) setIncomplete(rows); })
       .catch(() => { if (live) setIncomplete([]); });
     return () => { live = false; };
-  }, [nip, month]);
+  }, [nip, month, syncRevision]);
 
-  async function sync() {
-    if (syncInProgress.current || !syncState || (syncState.retryAt ?? 0) > Date.now()) return;
+  async function sync(selectedMonth?: string) {
+    if (selectedMonth && selectedMonth > latestMonth) return;
+    if (syncInProgress.current || credential !== "saved" || offline || !syncState || (syncState.retryAt ?? 0) > Date.now()) return;
     syncInProgress.current = true;
     setSyncing(true);
     setSyncError(null);
     try {
-      await synchronizeKsefHistory(nip, (current, total, target) =>
-        setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
-        undefined,
-        target => setSyncProgress(`Import historii w tle: oczekiwanie na ${target} (1 min).`),
-        async () => { const [saved,links]=await Promise.all([readInvoiceLedger(nip),loadCorrectionLinks(nip)]);setLedger(saved);setCorrectionLinks(links); },
-      );
-      const completed = { completedAt: new Date().toISOString() };
-      await writeKsefSyncState(nip, completed);
-      setSyncState(completed);
+      if (selectedMonth) {
+        setSyncProgress(`Import faktur: ${formatMonth(selectedMonth)}`);
+        await synchronizeKsefMonth(nip, selectedMonth, { paced: selectedMonth !== latestMonth });
+        const completed: KsefSyncState = syncState.completedAt ? { completedAt: syncState.completedAt } : {};
+        await writeKsefSyncState(nip, completed);
+        setSyncState(completed);
+      } else {
+        await synchronizeKsefHistory(
+          nip,
+          (current, total, target) => setSyncProgress(`Synchronizacja ${current}/${total}: ${target}`),
+          undefined,
+          target => setSyncProgress(`Import historii: oczekiwanie na ${target} (1 min).`),
+          async () => {
+            const [saved, links] = await Promise.all([readInvoiceLedger(nip), loadCorrectionLinks(nip)]);
+            setLedger(saved);
+            setCorrectionLinks(links);
+            setSyncRevision(value => value + 1);
+          },
+        );
+        const completed = { completedAt: new Date().toISOString() };
+        await writeKsefSyncState(nip, completed);
+        setSyncState(completed);
+      }
       const [saved, links] = await Promise.all([
         readInvoiceLedger(nip),
         loadCorrectionLinks(nip),
       ]);
       setLedger(saved);
       setCorrectionLinks(links);
-      setIncomplete(await readIncompleteKsefInvoices(nip, month));
     } catch (reason) {
       const limit = findKsefRateLimit(reason);
-      const nextState: KsefSyncState = { ...(syncState.completedAt ? {completedAt:syncState.completedAt} : {}), ...(limit ? {retryAt:limit.retryAt} : {}) };
+      const nextState: KsefSyncState = {
+        ...(syncState.completedAt ? { completedAt: syncState.completedAt } : {}),
+        ...(limit ? { retryAt: limit.retryAt, retryMonth: selectedMonth } : {}),
+      };
       setSyncState(nextState);
       let stateWriteFailed = false;
       try { await writeKsefSyncState(nip, nextState); } catch { stateWriteFailed = true; }
@@ -321,7 +386,6 @@ export function LocalAccountingOverview({
         ]);
         setLedger(saved);
         setCorrectionLinks(links);
-        setIncomplete(await readIncompleteKsefInvoices(nip, month));
         setSyncError(
           `Nie ukończono synchronizacji: ${message}. Zapisane faktury pozostają dostępne.`,
         );
@@ -333,9 +397,10 @@ export function LocalAccountingOverview({
       syncInProgress.current = false;
       setSyncProgress(null);
       setSyncing(false);
+      setSyncRevision(value => value + 1);
     }
   }
-  const resumeSync = useEffectEvent(() => { void sync(); });
+  const resumeSync = useEffectEvent(() => { void sync(syncState?.retryMonth); });
   useEffect(() => {
     if (syncState?.retryAt && remaining === 0 && !syncing && foreground && active && !offline && credential === "saved" && loadedNip === nip && !loadError) resumeSync();
   }, [syncState, remaining, syncing, foreground, active, offline, credential, loadedNip, nip, loadError]);
@@ -396,14 +461,10 @@ export function LocalAccountingOverview({
   },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const nextPayments=useMemo(()=>{
     if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError)return null;
-    const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]??{},
+    const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]?.marks ?? {},
       estimate:estimateCompleteTaxes(ledger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)}));
     return upcomingPayments(periods,latestMonth,new Date());
   },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
-  const beforeCorrections = liability && projection.invoices.some(invoice => invoice.correctionCount > 0) &&
-    (mode === "home" || mode === "taxes")
-    ? paymentLiability(calculate({ ...ledger, invoices: ledger.invoices.filter(invoice => invoice.kind !== "correction") }))
-    : undefined;
   const monthly = projection.invoices.filter((invoice) =>
     invoice.issueDate.startsWith(month),
   );
@@ -415,6 +476,12 @@ export function LocalAccountingOverview({
     return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,party?.name,party?.nip,
       money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
   });
+  const visibleIncomplete = incomplete.filter(item =>
+    (direction === "all" || direction === item.direction) &&
+    (!query || [item.invoiceNumber, item.ksefId].some(value => value?.toLocaleLowerCase("pl").includes(query))),
+  );
+  const monthIssues = projection.unresolved.filter(issue => documents.get(issue.ksefId)?.issueDate.startsWith(month));
+  const nearest = nextPayments?.find(item => !item.overdue) ?? nextPayments?.at(-1);
   const syncedAt = ledger.synchronizedMonths?.[month];
   const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
   const hasSourceInvoices = ledger.invoices.some((invoice) =>
@@ -432,40 +499,18 @@ export function LocalAccountingOverview({
           ? "Brak faktur w KSeF"
           : syncedAt
             ? "Miesiąc zsynchronizowany"
-            : hasSourceInvoices
+            : hasSourceInvoices || incomplete.length > 0
               ? "Niepełny import"
               : "Miesiąc przed synchronizacją";
   const syncDetail =
     syncProgress ??
     (remaining > 0
-      ? `Wznowienie za ${Math.floor(remaining / 60)} min ${remaining % 60} s. Połączenie zostanie wznowione w aktywnej aplikacji.`
-      : syncState?.completedAt
-      ? `Ostatnia pełna synchronizacja: ${formatSync(syncState.completedAt)}`
+      ? `Wznowienie ${syncState?.retryMonth ? formatMonth(syncState.retryMonth) : "historii"} za ${Math.floor(remaining / 60)} min ${remaining % 60} s. Import zostanie wznowiony w aktywnej aplikacji.`
       : syncedAt
       ? `Ostatni zakończony import miesiąca: ${formatSync(syncedAt)}`
       : monthly.length
         ? "Zapisane faktury są dostępne."
         : "Brak potwierdzonego wyniku importu.");
-  const values = [
-    [
-      "Ryczałt",
-      estimate.pitPayablePln === undefined
-        ? undefined
-        : money((BigInt(estimate.pitPayablePln) * 100n).toString(), "zł"),
-    ],
-    [
-      "VAT",
-      estimate.vatPayablePln === undefined
-        ? undefined
-        : money((BigInt(estimate.vatPayablePln) * 100n).toString(), "zł"),
-    ],
-    [
-      "ZUS",
-      estimate.zusPayableMinor === undefined
-        ? undefined
-        : money(estimate.zusPayableMinor, "zł"),
-    ],
-  ] as const;
   const total =
     estimate.pitPayablePln !== undefined &&
     estimate.vatPayablePln !== undefined &&
@@ -479,39 +524,78 @@ export function LocalAccountingOverview({
           "zł",
         )
       : "—";
-  const taxRows = (
-    <View style={styles.heroCard}>
-      <Text style={styles.muted}>Podatki i składki razem</Text>
-      <Text style={styles.total}>{total}</Text>
-      <View style={styles.detailDivider}/>
-      {values.map(([label, value]) => (
-        <View key={label} style={styles.taxRow}>
-          <View style={styles.rowText}>
-            <Text style={styles.title}>{label}</Text>
-            <Text style={styles.muted}>
-              {value === undefined ? "Wymaga danych" : estimate.provisional?.length || (label === "ZUS" && estimate.independentZus) || (label === "VAT" && estimate.vatOnly) ? "Wstępny szacunek" : "Szacunek"}
-            </Text>
-          </View>
-          <Text
-            style={styles.amount}
-            accessibilityLabel={value ?? "Brak wyliczenia"}
-          >
-            {value ?? "—"}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-  function changeMonth(delta: number) {
-    const next = monthOffset(month, delta);
-    if (next < "2026-01" || next > latestMonth) return;
-    for (const key of ["home", "invoices", "taxes"] as const)
-      offsets.current[key] = 0;
+  const paymentEstimates = {
+    pit: estimate.pitPayablePln === undefined ? undefined : (BigInt(estimate.pitPayablePln) * 100n).toString(),
+    vat: estimate.vatPayablePln === undefined ? undefined : (BigInt(estimate.vatPayablePln) * 100n).toString(),
+    zus: estimate.zusPayableMinor,
+  };
+  const syncNeedsAttention = !syncedAt || Boolean(syncError) || offline || syncing || remaining > 0;
+  const monthLabel = formatMonth(month);
+  function closeInvoice() {
     setExpanded(null);
-    setShowFacts(false);
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    onMonthChange(next);
+    setExpandedIncomplete(null);
+    setInvoiceSection(null);
   }
+
+  function returnFromInvoice() {
+    if (invoiceSection) setInvoiceSection(null);
+    else closeInvoice();
+  }
+
+  function selectMonth(next: string) {
+    if (next < "2026-01" || next > latestMonth) return;
+    if (next !== month) {
+      for (const key of ["home", "invoices", "taxes"] as const) offsets.current[key] = 0;
+      closeInvoice();
+      setShowBreakdown(false);
+      setShowIncomeBreakdown(false);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      onMonthChange(next);
+    }
+    setPanel(null);
+  }
+
+  function openObligation(key: ObligationKey, targetMonth = month) {
+    if (targetMonth !== month) selectMonth(targetMonth);
+    setObligation(key);
+    setFromReminders(panel === "reminders");
+    setPanel("obligation");
+  }
+
+  function paymentRow(item: NonNullable<typeof nextPayments>[number]) {
+    const date = item.due.toLocaleDateString("pl-PL");
+    const amount = item.amountMinor === null ? "Kwota do ustalenia" : money(item.amountMinor, "zł");
+    return (
+      <FreeListRow
+        key={item.month + item.key}
+        icon="calendar-outline"
+        title={`${obligationLabels[item.key]} · ${item.month}`}
+        subtitle={`${item.overdue ? "Termin minął" : "Termin"}: ${date} · ${amount}${item.amountMinor === null ? "" : item.provisional ? " · Wstępny szacunek" : " · Szacunek"}`}
+        onPress={() => openObligation(item.key, item.month)}
+      />
+    );
+  }
+
+  const paymentStatus = (key?: ObligationKey) => (
+    <MonthPaymentStatus
+      key={`${nip}:${month}:${key ?? "all"}`}
+      nip={nip}
+      month={month}
+      liability={liability}
+      estimates={paymentEstimates}
+      obligation={key}
+      actionOnly={key === undefined}
+      onChanged={() => setPaymentRevision(value => value + 1)}
+    />
+  );
+  const syncRow = (
+    <FreeListRow
+      icon="cloud-download-outline"
+      title={syncLabel}
+      subtitle={syncing || remaining > 0 ? syncDetail : syncedAt ? `Import miesiąca: ${formatSync(syncedAt)}` : undefined}
+      onPress={() => setPanel("sync")}
+    />
+  );
   const syncAction =
     credential === "saved" ? (
       <Button
@@ -523,7 +607,7 @@ export function LocalAccountingOverview({
               ? "Oczekiwanie na KSeF…"
             : syncError
               ? "Ponów synchronizację"
-              : "Synchronizuj z KSeF"
+              : "Synchronizuj historię z KSeF"
         }
         disabled={syncing || offline || !syncState || remaining > 0}
         onPress={() => void sync()}
@@ -536,19 +620,86 @@ export function LocalAccountingOverview({
         onPress={() => onSettings("ksef")}
       />
     );
-  const monthLabel = new Date(`${month}-01T12:00:00Z`).toLocaleDateString(
-    "pl-PL",
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  );
-  if(mode==="home"&&showForecast)return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Button label="‹ Pulpit" onPress={()=>setShowForecast(false)}/>
-    <View style={styles.card}><B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded&&!settingsError?settingsForMonth(taxSettings,month):null}/></View>
-  </ScrollView>;
+  const titles: Record<Panel, string> = {
+    month: "Wybierz miesiąc", sync: "Stan importu KSeF", year: "Podsumowanie roku",
+    forecast: "Kalkulator B2B", reminders: "Nadchodzące zadania",
+    obligation: obligationLabels[obligation], facts: "Dane miesiąca",
+  };
+  if (panel && !annualView) {
+    return (
+      <ScrollView key={panel} style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Button label="‹ Wróć" onPress={backFromPanel} />
+        <Text accessibilityRole="header" style={styles.heading}>{titles[panel]}</Text>
+        {panel === "month" ? (
+          <View style={styles.card}>
+            {monthsSince2026(latestMonth).reverse().map(item => (
+              <Button key={item} label={formatMonth(item)} selected={item === month} onPress={() => selectMonth(item)} />
+            ))}
+          </View>
+        ) : null}
+        {panel === "sync" ? (
+          <>
+            <Text style={styles.monthSummary}>{monthLabel}</Text>
+            <View style={[styles.notice, syncNeedsAttention ? styles.warning : styles.ready]} accessibilityLiveRegion="polite">
+              <Text style={styles.title}>{syncLabel}</Text>
+              <Text style={styles.muted}>{syncDetail}</Text>
+              {syncError ? <Text accessibilityRole="alert" style={styles.error}>{syncError}</Text> : null}
+            </View>
+            <View style={styles.card}>
+              <Text style={styles.title}>Dostęp do KSeF</Text>
+              <Text style={styles.muted}>{credential === "saved" ? "Token zapisany na tym urządzeniu" : credential === "missing" ? "Brak zapisanego tokenu" : credential === "error" ? "Nie można odczytać dostępu" : "Sprawdzanie dostępu…"}</Text>
+              {syncState?.completedAt ? <Text style={styles.muted}>Ostatnia zakończona synchronizacja historii: {formatSync(syncState.completedAt)}</Text> : null}
+            </View>
+            {credential === "saved" && !syncing && remaining === 0 ? (
+              <>
+                <Button primary label="Odśwież wybrany miesiąc" disabled={offline || !syncState} onPress={() => void sync(month)} />
+                <Button label="Synchronizuj historię" disabled={offline || !syncState} onPress={() => void sync()} />
+              </>
+            ) : syncAction}
+          </>
+        ) : null}
+        {panel === "forecast" ? (
+          <View style={styles.card}>
+            <B2bForecastPanel key={month} year={month.slice(0,4)} settings={settingsLoaded && !settingsError ? settingsForMonth(taxSettings,month) : null} />
+          </View>
+        ) : null}
+        {panel === "reminders" ? (
+          <>
+            <Text style={styles.muted}>Niepotwierdzone terminy i szacunki na najbliższe 30 dni.</Text>
+            {nextPayments === null ? <Text style={styles.muted}>Brak dostępnych danych płatności.</Text>
+              : nextPayments.length === 0 ? <Text style={styles.muted}>Brak terminów na podstawie zapisanych danych.</Text>
+              : nextPayments.map(paymentRow)}
+            <View style={styles.card}>
+              <Text style={styles.title}>Wystaw faktury sprzedaży</Text>
+              <Text style={styles.muted}>Koniec miesiąca · {new Date(Number(latestMonth.slice(0,4)), Number(latestMonth.slice(5)), 0).toLocaleDateString("pl-PL")}</Text>
+            </View>
+            <FreeListRow icon="notifications-outline" title="Ustawienia powiadomień" subtitle="Sprawdź, co zaplanowano na urządzeniu" onPress={() => onSettings("reminders")} />
+          </>
+        ) : null}
+        {panel === "obligation" ? (
+          <>
+            <Text style={styles.monthSummary}>{monthLabel}</Text>
+            {paymentStatus(obligation)}
+            <Button label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(true); setPanel("facts"); }} />
+          </>
+        ) : null}
+        {panel === "facts" ? (
+          <>
+            <Text style={styles.monthSummary}>{monthLabel}</Text>
+            <MonthlyTaxFactsEditor nip={nip} month={month} onSaved={() => setFactsRevision(value => value + 1)} />
+          </>
+        ) : null}
+      </ScrollView>
+    );
+  }
+
+  const invoiceDetail = mode === "invoices" && (expanded !== null || expandedIncomplete !== null);
   return (
     <View style={styles.container}>
       {loadedNip === nip && !loadError ? (
         <View
           style={[styles.container, mode !== "counterparties" && styles.hidden]}
+          importantForAccessibility={mode === "counterparties" ? "auto" : "no-hide-descendants"}
         >
           <LocalCounterparties
             invoices={projection.invoices}
@@ -577,41 +728,47 @@ export function LocalAccountingOverview({
         ) : null
       ) : (
         <>
-          <View style={styles.monthRow}>
+          {!invoiceDetail && !annualView ? <View style={styles.monthRow}>
             <Button
               label="‹"
               accessibilityLabel="Poprzedni miesiąc"
               disabled={month <= "2026-01"}
-              onPress={() => changeMonth(-1)}
+              onPress={() => selectMonth(monthOffset(month, -1))}
             />
-            <Text accessibilityRole="header" style={styles.month}>
-              {monthLabel}
-            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Wybierz miesiąc, ${monthLabel}`} style={[styles.button, styles.monthPicker]} onPress={() => setPanel("month")}>
+              <Text style={styles.month}>{monthLabel}</Text>
+            </Pressable>
             <Button
               label="›"
               accessibilityLabel="Następny miesiąc"
               disabled={month >= latestMonth}
-              onPress={() => changeMonth(1)}
+              onPress={() => selectMonth(monthOffset(month, 1))}
             />
-          </View>
+          </View> : null}
           <ScrollView
-            key={mode}
+            key={invoiceDetail ? invoiceSection ?? "invoiceDetail" : annualView ? "year" : mode}
             ref={scroll}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.content}
-            contentOffset={{ x: 0, y: offsets.current[mode] }}
+            contentOffset={{ x: 0, y: invoiceDetail || annualView ? 0 : offsets.current[mode] }}
             onScroll={(event) => {
-              offsets.current[mode] = event.nativeEvent.contentOffset.y;
+              if (!invoiceDetail && !annualView) offsets.current[mode] = event.nativeEvent.contentOffset.y;
             }}
             scrollEventThrottle={32}
           >
-            <Text accessibilityRole="header" style={styles.heading}>
-              {mode === "home"
-                ? "Pulpit"
-                : mode === "invoices"
-                  ? "Faktury"
-                  : "Podatki i składki"}
+            {invoiceDetail ? <Button label={invoiceSection ? "‹ Wróć do faktury" : "‹ Wróć do faktur"} onPress={returnFromInvoice} /> : null}
+            {annualView ? <Button label="‹ Wróć do pulpitu" onPress={() => setPanel(null)} /> : null}
+            <View style={styles.pageHeading}>
+            <Text accessibilityRole="header" style={[styles.heading, styles.rowText]}>
+              {invoiceDetail ? invoiceSection === "review" ? "Ujęcie w rozliczeniu" : invoiceSection === "corrections" ? "Dokumenty korygujące" : "Faktura" : annualView ? titles.year :
+                mode === "home" ? "Pulpit" : mode === "invoices" ? "Faktury" : "Podatki i składki"}
             </Text>
+            {mode === "home" && !annualView ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Nadchodzące zadania" style={styles.button} onPress={() => setPanel("reminders")}>
+                <Ionicons name="notifications-outline" color={c.accent} size={22} accessible={false} />
+              </Pressable>
+            ) : null}
+            </View>
             {loadError ? (
               <Text accessibilityRole="alert" style={styles.error}>
                 {loadError}
@@ -622,29 +779,10 @@ export function LocalAccountingOverview({
             ) : null}
             {loadedNip === nip && !loadError ? (
               <>
-                {mode !== "home" ? (<View
-                  style={[
-                    styles.notice,
-                    !syncedAt || syncError ? styles.warning : styles.ready,
-                  ]}
-                  accessibilityLiveRegion="polite"
-                >
-                  <Text style={styles.title}>{syncLabel}</Text>
-                  <Text style={styles.muted}>{syncDetail}</Text>
-                  {syncError ? (
-                    <Text accessibilityRole="alert" style={styles.error}>
-                      {syncError}
-                    </Text>
-                  ) : null}
-                </View>) : null}
                 {mode === "home" ? (
                   <>
-                    <View style={styles.quickActions}>
-                      <Button label={annualView?"Pokaż miesiąc":"Pokaż rok "+month.slice(0,4)} onPress={()=>setAnnualView(v=>!v)}/>
-                      <Button label="Kalkulator B2B" onPress={()=>setShowForecast(true)}/>
-                    </View>
                     {annualView?<View style={styles.card}>
-                      <Text style={styles.title}>Podsumowanie roku {month.slice(0,4)}</Text>
+                      <Text style={styles.title}>{month.slice(0,4)} · dostępne miesiące</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
                       <Text style={styles.total}>{annual.revenueCount?money(annual.revenue.toString(),"zł"):"—"}</Text>
                       <Text style={styles.muted}>Pełne wyliczenia: {annual.completeCount}/{annual.rows.length} miesięcy</Text>
@@ -653,126 +791,67 @@ export function LocalAccountingOverview({
                       </View>)}
                       <Text style={styles.muted}>Szacunki dla miesięcy z pełnymi danymi, bez uzupełniania braków zerami.</Text>
                       <AnnualEarningsChart rows={annual.rows}/>
-                      {annual.rows.map(row=><Pressable key={row.month} accessibilityRole="button" onPress={()=>{onMonthChange(row.month);setAnnualView(false);}} style={styles.taxRow}>
-                        <View style={styles.rowText}><Text style={styles.title}>{row.month}</Text><Text style={styles.muted}>Przychód: {row.net===null?"Brak danych":money(row.net.toString(),"zł")}</Text></View>
+                      {annual.rows.map(row=><Pressable key={row.month} accessibilityRole="button" onPress={() => selectMonth(row.month)} style={[styles.taxRow, styles.touchRow]}>
+                        <View style={styles.rowText}><Text style={styles.title}>{formatMonth(row.month)}</Text><Text style={styles.muted}>Przychód: {row.net===null?"Brak danych":money(row.net.toString(),"zł")}</Text></View>
                         <Text style={styles.amount}>{row.earnings?money(row.earnings.remaining.toString(),"zł"):"Niepełne"}</Text>
                       </Pressable>)}</>:<Text style={styles.muted}>Wczytywanie danych roku lub brak konfiguracji.</Text>}
                     </View>:null}
-                    {!annualView?<View style={styles.heroCard}>
-                      <Text style={styles.muted}>Szacunkowo na rękę</Text>
-                      <Text style={[styles.total, styles.heroAmount, earnings && earnings.remaining < 0n ? styles.error : earnings ? styles.approved : null]}>{earnings ? money(earnings.remaining.toString(),"zł") : "—"}</Text>
-                      <Text style={styles.muted}>{earnings ? "Po zakupach i szacowanych podatkach · nie jest saldem konta." : "Wymaga pełnego importu i dostępnych wyliczeń podatkowych."}</Text>
-                      {earnings ? <View style={{gap:4}}>
-                        {([["Sprzedaż brutto",earnings.sales],["Zakupy brutto",earnings.costs],["VAT",earnings.vat],["Ryczałt",earnings.pit],["ZUS",earnings.zus]] as const).map(([label,amount])=><View key={label} style={styles.taxRow}>
-                          <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(amount.toString(),"zł")}</Text>
-                        </View>)}
-                      </View> : null}
-                      <Text style={styles.title}>Podatki i składki razem</Text>
-                      <Text
-                        style={styles.total}
-                        accessibilityLabel={
-                          total === "—" ? "Brak pełnego wyliczenia" : total
-                        }
-                      >
-                        {total}
-                      </Text>
-                      {total !== "—" ? (
-                        <Text style={styles.muted}>{estimate.provisional?.length ? "Wstępny szacunek za miesiąc" : "Szacunek za miesiąc"}</Text>
-                      ) : null}
-                      <MonthPaymentStatus
-                        key={`home:${nip}:${month}`}
-                        nip={nip}
-                        month={month}
-                        currentMonth={latestMonth}
-                        liability={liability}
-                        onChanged={()=>setPaymentRevision(v=>v+1)}
-                        beforeCorrections={beforeCorrections}
-                        summaryOnly
-                      />
-                      <Button
-                        label="Zobacz rozliczenie"
-                        onPress={() => onNavigate("taxes")}
-                      />
-                    </View>:null}
-                    <View style={styles.card}>
-                      <Text style={styles.title}>Najbliższe płatności i zadania</Text>
-                      <Text style={styles.muted}>Zaległe oraz w ciągu 30 dni · szacunki</Text>
-                      {nextPayments===null?<Text style={styles.muted}>Wczytywanie lub brak danych płatności.</Text>:nextPayments.length===0?<Text style={styles.muted}>Brak wykazanych płatności w tym okresie.</Text>:nextPayments.map(item=><Pressable key={item.month+item.key} accessibilityRole="button"
-                        onPress={()=>{onMonthChange(item.month);onNavigate("taxes");}} style={styles.taxRow}>
-                        <View style={styles.rowText}><Text style={styles.title}>{item.key==="pit"?"Ryczałt":item.key.toUpperCase()} · {item.month}</Text>
-                        <Text style={item.overdue?styles.review:styles.muted}>{item.overdue?"Termin minął · ":""}{item.due.toLocaleDateString("pl-PL")}</Text></View>
-                        <Text style={styles.amount}>{item.amountMinor===null?"Do ustalenia":money(item.amountMinor,"zł")}</Text>
-                      </Pressable>)}
-                      <Text style={styles.muted}>Wystaw faktury sprzedaży · {new Date(Number(latestMonth.slice(0,4)),Number(latestMonth.slice(5)),0).toLocaleDateString("pl-PL")}</Text>
-                      <Text style={styles.muted}>Starsze miesiące bez potwierdzeń traktowane są jako opłacone zgodnie z przyjętym założeniem.</Text>
-                    </View>
-                    <View
-                  style={[
-                    styles.notice,
-                    !syncedAt || syncError ? styles.warning : styles.ready,
-                  ]}
-                  accessibilityLiveRegion="polite"
-                >
-                  <Text style={styles.title}>{syncLabel}</Text>
-                  <Text style={styles.muted}>{syncDetail}</Text>
-                  {syncError ? (
-                    <Text accessibilityRole="alert" style={styles.error}>
-                      {syncError}
-                    </Text>
-                  ) : null}
-                </View>
-                    <View style={styles.card}>
-                      <Text style={styles.title}>Faktury — podsumowanie netto</Text>
-                      <View style={styles.quickActions}>
-                        <View style={styles.metric}><Text style={styles.muted}>Sprzedaż · {summary.issuedCount}</Text><Text style={styles.metricAmount}>{summary.issuedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.issuedNetPlnMinor,"zł") : "—"}</Text></View>
-                        <View style={styles.metric}><Text style={styles.muted}>Zakupy · {summary.receivedCount}</Text><Text style={styles.metricAmount}>{summary.receivedNetPlnMinor !== null && (syncedAt || hasSourceInvoices) ? money(summary.receivedNetPlnMinor,"zł") : "—"}</Text></View>
-                      </View>
-                      {!syncedAt ? <Text style={styles.review}>Import niepełny — widoczne tylko zapisane faktury.</Text> : null}
-                    </View>
-                    {settingsError ? (
-                      <Button
-                        primary
-                        label="Sprawdź ustawienia podatkowe"
-                        onPress={() => onSettings("tax")}
-                      />
-                    ) : !settingsLoaded ? null : !settingsForMonth(
-                        taxSettings,
-                        month,
-                      ) ? (
-                      <Button
-                        primary
-                        label="Ustaw podatki"
-                        onPress={() => onSettings("tax")}
-                      />
-                    ) : !syncedAt || syncError ? (
-                      syncAction
-                    ) : estimate.missing.some((reason) =>
-                        reason.startsWith("Uzupełnij kwoty PLN") || reason.startsWith("Korekta KSeF"),
-                      ) ? (
-                      <Button
-                        primary
-                        label="Przejrzyj faktury"
-                        onPress={() => onNavigate("invoices")}
-                      />
+                    {!annualView ? (
+                      <>
+                        <View style={[styles.heroCard, earnings && earnings.remaining >= 0n && !syncNeedsAttention && styles.ready]}>
+                          <Text style={styles.title}>{earnings && syncNeedsAttention ? "Ostatni zapisany szacunek" : "Szacunkowo na rękę"}</Text>
+                          <Text style={earnings ? [styles.total, styles.heroAmount, earnings.remaining < 0n ? styles.error : undefined] : styles.title}>
+                            {earnings ? money(earnings.remaining.toString(), "zł") : "Brak pełnego wyliczenia"}
+                          </Text>
+                          <Text style={styles.muted}>
+                            {earnings
+                              ? "Na podstawie faktur. Po zakupach oraz szacowanych podatkach i składkach."
+                              : !syncedAt
+                                ? "Najpierw zakończ import faktur za ten miesiąc."
+                                : estimate.missing[0] ?? "Sprawdź dane rozliczenia za ten miesiąc."}
+                          </Text>
+                        </View>
+                        {!earnings ? (
+                          settingsError || (settingsLoaded && !settingsForMonth(taxSettings, month)) ?
+                            <Button primary label="Sprawdź konfigurację podatkową" onPress={() => onSettings("tax")} />
+                          : credential === "missing" || credential === "error" ?
+                            <Button primary label={credential === "missing" ? "Połącz KSeF" : "Sprawdź dostęp do KSeF"} onPress={() => onSettings("ksef")} />
+                          : syncNeedsAttention ?
+                            <Button primary label="Sprawdź stan importu" onPress={() => setPanel("sync")} />
+                          : incomplete.length > 0 || estimate.missing.some(reason => reason.startsWith("Uzupełnij kwoty PLN") || reason.startsWith("Korekta KSeF")) ?
+                            <Button primary label="Przejrzyj faktury" onPress={() => onNavigate("invoices")} />
+                          : <Button primary label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
+                        ) : null}
+                        {nearest ? paymentRow(nearest) : null}
+                        {syncRow}
+                        <FreeListRow icon="documents-outline" title="Faktury w tym miesiącu"
+                          subtitle={syncedAt || hasSourceInvoices ? `Sprzedaż: ${summary.issuedCount} · Zakupy: ${summary.receivedCount}` : "Brak potwierdzonego importu"}
+                          onPress={() => onNavigate("invoices")} />
+                        {earnings ? (
+                          <>
+                            <Button label={showIncomeBreakdown ? "Ukryj składniki szacunku" : "Jak wyliczamy kwotę na rękę?"}
+                              onPress={() => setShowIncomeBreakdown(value => !value)} />
+                            {showIncomeBreakdown ? <View style={styles.card}>
+                              {([["Sprzedaż brutto", earnings.sales], ["Zakupy brutto", earnings.costs], ["VAT", earnings.vat], ["Ryczałt", earnings.pit], ["ZUS", earnings.zus]] as const).map(([label, amount]) => (
+                                <View key={label} style={styles.taxRow}>
+                                  <Text style={[styles.rowText, styles.muted]}>{label}</Text><Text style={styles.amount}>{money(amount.toString(), "zł")}</Text>
+                                </View>
+                              ))}
+                            </View> : null}
+                          </>
+                        ) : null}
+                        <FreeListRow icon="bar-chart-outline" title="Podsumowanie roku" subtitle={month.slice(0,4)} onPress={() => setPanel("year")} />
+                        <FreeListRow icon="calculator-outline" title="Kalkulator B2B" subtitle="Symulacja niezależna od KSeF" onPress={() => setPanel("forecast")} />
+                      </>
                     ) : null}
-                    <FreeListRow
-                      icon="documents-outline"
-                      title="Faktury w tym miesiącu"
-                      subtitle={
-                        syncedAt || hasSourceInvoices
-                          ? `Sprzedaż: ${summary.issuedCount} · Zakupy: ${summary.receivedCount}`
-                          : "Brak potwierdzonego importu"
-                      }
-                      onPress={() => onNavigate("invoices")}
-                    />
                   </>
                 ) : null}
                 {mode === "invoices" ? (
                   <>
-                    {syncAction}
-                    <Button label="Kontrahenci" onPress={()=>onNavigate("counterparties")} />
+                    {!invoiceDetail ? <>
+                    {syncRow}
                     <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
-                      placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);setExpanded(null);}}
+                      placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);closeInvoice();}}
                       style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text}} />
                     <View style={styles.filters}>
                       {(
@@ -788,7 +867,7 @@ export function LocalAccountingOverview({
                           selected={direction === value}
                           onPress={() => {
                             setDirection(value);
-                            setExpanded(null);
+                            closeInvoice();
                           }}
                         />
                       ))}
@@ -797,12 +876,14 @@ export function LocalAccountingOverview({
                       Zapisane · sprzedaż {summary.issuedCount} · zakupy{" "}
                       {summary.receivedCount}
                     </Text>
-                    {incomplete.length > 0 ? (
+                    </> : null}
+                    {!invoiceDetail && incomplete.length > 0 ? (
                       <Text accessibilityRole="alert" style={styles.review}>
                         Faktury wymagające ręcznej weryfikacji: {incomplete.length}. Nie są uwzględnione w podatkach.
                       </Text>
                     ) : null}
-                    {incomplete.filter(item => direction === "all" || direction === item.direction).map(item => (
+                    {visibleIncomplete.filter(item => expandedIncomplete !== null
+                      ? item.ksefId === expandedIncomplete : expanded === null).map(item => (
                       <View key={item.ksefId} style={styles.card}>
                         <Text style={styles.review}>Wymaga weryfikacji — poza obliczeniami podatków</Text>
                         <Pressable
@@ -836,7 +917,7 @@ export function LocalAccountingOverview({
                         ) : null}
                       </View>
                     ))}
-                    {projection.unresolved.map((issue) => (
+                    {!invoiceDetail && monthIssues.map((issue) => (
                       <Text
                         accessibilityRole="alert"
                         key={issue.ksefId}
@@ -845,14 +926,15 @@ export function LocalAccountingOverview({
                         Korekta {issue.ksefId}: {issue.reason}
                       </Text>
                     ))}
-                    {visible.length === 0 && incomplete.length === 0 ? (
+                    {!invoiceDetail && visible.length === 0 && visibleIncomplete.length === 0 && monthIssues.length === 0 ? (
                       <Text style={styles.muted}>
-                        {syncedAt
+                        {query || direction !== "all"
                           ? "Brak faktur dla wybranego filtra."
-                          : "Brak zapisanych faktur dla tego okresu."}
+                          : syncedAt && !hasSourceInvoices ? "Zakończono import. KSeF nie zwrócił faktur za ten miesiąc."
+                          : "Brak faktur gotowych do wyświetlenia za ten miesiąc."}
                       </Text>
                     ) : (
-                      visible.filter(invoice=>expanded===null||invoice.ksefId===expanded).map((invoice) => {
+                      visible.filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -867,14 +949,12 @@ export function LocalAccountingOverview({
                         const party = invoiceCounterparty(invoice);
                         return (
                           <View style={styles.card} key={invoice.ksefId}>
-                            {open?<Button label="‹ Wszystkie faktury" onPress={()=>setExpanded(null)}/>:null}
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityState={{ expanded: open }}
+                              accessibilityState={{ expanded: open, disabled: open }}
+                              disabled={open}
                               style={styles.invoiceRow}
-                              onPress={() =>
-                                setExpanded(open ? null : invoice.ksefId)
-                              }
+                              onPress={() => setExpanded(invoice.ksefId)}
                             >
                               <Ionicons
                                 name={invoice.direction === "issued" ? "arrow-up-circle-outline" : "arrow-down-circle-outline"}
@@ -898,16 +978,12 @@ export function LocalAccountingOverview({
                                     ? " · Po korekcie"
                                     : ""}
                                 </Text>
-                                {invoice.invoiceNumber ? <Text style={styles.muted} numberOfLines={1}>{invoice.invoiceNumber}</Text> : null}
-                                <Text
-                                  style={
-                                    ready
-                                      ? styles.approved
-                                      : styles.review
-                                  }
-                                >
-                                  {automatic ? "Kwoty z KSeF" : ready ? "Kwoty PLN dostępne" : "Uzupełnij dane rozliczenia"}
-                                </Text>
+                                {invoice.invoiceNumber ? <Text style={styles.muted} >{invoice.invoiceNumber}</Text> : null}
+                                {!automatic ? (
+                                  <Text style={ready ? styles.approved : styles.review}>
+                                    {ready ? "Kwoty PLN dostępne" : "Sprawdź dane rozliczenia"}
+                                  </Text>
+                                ) : null}
                               </View>
                               <Text style={styles.amount}>
                                 {money(invoice.grossMinor, invoice.currency)}
@@ -919,17 +995,25 @@ export function LocalAccountingOverview({
                                 accessible={false}
                               />
                             </Pressable>
-                            {open ? (
+                            {open && !invoiceSection ? (
                               <>
-                                <Text selectable style={styles.muted}>KSeF: {invoice.lastDocumentKsefId}</Text>
-                                {invoice.correctionCount ? (
-                                  <Text style={styles.muted}>
-                                    Ostatnia korekta:{" "}
-                                    {invoice.lastCorrectionDate}
-                                  </Text>
-                                ) : null}
                                 <View style={styles.detailDivider}/>
-                                {([["Netto",invoice.netMinor],["VAT",invoice.vatMinor],["Brutto",invoice.grossMinor]] as const).map(([label,value])=><View key={label} style={styles.taxRow}><Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{money(value,invoice.currency)}</Text></View>)}
+                                <Text style={styles.title}>Dokument KSeF</Text>
+                                <Text selectable style={styles.muted}>{original.ksefId}</Text>
+                                {([["Netto", original.netMinor], ["VAT", original.vatMinor], ["Brutto", original.grossMinor]] as const).map(([label, value]) => (
+                                  <View key={label} style={styles.taxRow}>
+                                    <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{formatMinorUnits(value, original.currency)}</Text>
+                                  </View>
+                                ))}
+                                {invoice.correctionCount ? <View style={styles.card}>
+                                  <Text style={styles.title}>Kwoty po korektach</Text>
+                                  <Text style={styles.muted}>Ostatnia korekta: {invoice.lastCorrectionDate}</Text>
+                                  {([["Netto", invoice.netMinor], ["VAT", invoice.vatMinor], ["Brutto", invoice.grossMinor]] as const).map(([label, value]) => (
+                                    <View key={label} style={styles.taxRow}>
+                                      <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{formatMinorUnits(value, invoice.currency)}</Text>
+                                    </View>
+                                  ))}
+                                </View> : null}
                                 {party ? (
                                   <FreeListRow
                                     icon="people-outline"
@@ -943,6 +1027,13 @@ export function LocalAccountingOverview({
                                     }}
                                   />
                                 ) : null}
+                                <FreeListRow icon="receipt-outline" title="Ujęcie w rozliczeniu" subtitle="Kwoty PLN i reguły VAT" onPress={() => setInvoiceSection("review")} />
+                                <FreeListRow icon="documents-outline" title="Dokumenty korygujące" subtitle={corrections.length ? `Powiązane dokumenty: ${corrections.length}` : "Brak powiązanych korekt"} onPress={() => setInvoiceSection("corrections")} />
+                              </>
+                            ) : null}
+                            {open && invoiceSection === "review" ? (
+                              <>
+                                <Text style={styles.muted}>Dane rozliczenia są zapisane osobno. Dokument KSeF zachowuje oryginalne kwoty.</Text>
                                 {settingsLoaded && !settingsError ? (
                                   exceptional ? (
                                     <ExceptionalInvoiceEditor
@@ -965,17 +1056,15 @@ export function LocalAccountingOverview({
                                       }
                                     />
                                   )
-                                ) : (
-                                  <Text style={styles.muted}>
-                                    Ustawienia odliczenia VAT są jeszcze
-                                    niedostępne.
-                                  </Text>
-                                )}
-                                {corrections.length ? <View style={styles.card}>
-                                  <Text style={styles.title}>Dokumenty korygujące</Text>
+                                ) : <Text style={styles.muted}>Ustawienia odliczenia VAT są niedostępne.</Text>}
+                              </>
+                            ) : null}
+                            {open && invoiceSection === "corrections" ? (
+                              corrections.length ? (
+                                <View style={styles.card}>
                                   {corrections.map(doc => (
                                     <View key={doc.ksefId}>
-                                      <Text style={styles.muted}>{doc.issueDate} · {doc.ksefId} · {money(doc.grossMinor, doc.currency)}</Text>
+                                      <Text style={styles.muted}>{doc.issueDate} · {doc.ksefId} · {formatMinorUnits(doc.grossMinor, doc.currency)}</Text>
                                       {hasCorrectionAmounts(doc) && (doc.currency !== "PLN" ||
                                         doc.correctionTiming === "3" ||
                                         doc.issueDate.slice(0, 7) !== (review?.accountingMonth ?? invoice.saleDate ?? invoice.issueDate).slice(0, 7)) ?
@@ -983,8 +1072,8 @@ export function LocalAccountingOverview({
                                           rules={supplierVatRules} onSaved={() => setFactsRevision(value => value + 1)} /> : null}
                                     </View>
                                   ))}
-                                </View> : null}
-                              </>
+                                </View>
+                              ) : <Text style={styles.muted}>Brak powiązanych korekt w zapisanych danych.</Text>
                             ) : null}
                           </View>
                         );
@@ -992,9 +1081,27 @@ export function LocalAccountingOverview({
                     )}
                   </>
                 ) : null}
+                {mode === "invoices" && !invoiceDetail ? (
+                  <FreeListRow icon="people-outline" title="Kontrahenci" onPress={() => { setPartyFocus(null); onNavigate("counterparties"); }} />
+                ) : null}
                 {mode === "taxes" ? (
                   <>
-                    {taxRows}
+                    <View style={styles.heroCard}>
+                      <Text style={styles.title}>Szacunkowe podatki i składki</Text>
+                      <Text style={total === "—" ? styles.title : styles.total}>{total === "—" ? "Brak pełnego wyliczenia" : total}</Text>
+                      {total !== "—" && !liability ? <Text style={styles.review}>Wstępny szacunek</Text> : null}
+                    </View>
+                    {obligationKeys.map((key) => {
+                      const value = paymentEstimates[key];
+                      const records = paymentHistory?.[month];
+                      const status = !records ? "Stan płatności niedostępny"
+                        : describePayment(records.marks[key], liability?.[key], records.legacy);
+                      return <FreeListRow key={key} icon="calendar-outline" title={obligationLabels[key]}
+                        subtitle={`${value === undefined ? "Kwota do ustalenia" : `${liability ? "Szacunek" : "Wstępny szacunek"}: ${money(value, "zł")}`} · ${status}
+Termin: ${taxDeadline(month, key).toLocaleDateString("pl-PL")}`}
+                        onPress={() => openObligation(key)} />;
+                    })}
+                    <Button label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
                     <View style={styles.card}>
                       <Text style={styles.title}>Podpowiedzi do rozliczenia</Text>
                       <Text style={styles.muted}>Szacunki na podstawie dostępnych danych. Sprawdź z właściwym formularzem przed wysłaniem. PIT: miesięczna wpłata, nie miesięczny PIT-28.</Text>
@@ -1008,15 +1115,8 @@ export function LocalAccountingOverview({
                         </Pressable>)}
                       </View>)}
                     </View>
-                    <MonthPaymentStatus
-                      key={`${nip}:${month}`}
-                      nip={nip}
-                      month={month}
-                      currentMonth={latestMonth}
-                      liability={liability}
-                        onChanged={()=>setPaymentRevision(v=>v+1)}
-                      beforeCorrections={beforeCorrections}
-                    />
+                    {paymentStatus()}
+                    {syncRow}
                     {settingsError ? (
                       <Text accessibilityRole="alert" style={styles.error}>
                         Nie można odczytać ustawień podatkowych.
@@ -1099,21 +1199,6 @@ export function LocalAccountingOverview({
                         ))}
                       </View>
                     ) : null}
-                    <Button
-                      label={
-                        showFacts
-                          ? "Ukryj dane miesiąca"
-                          : "Uzupełnij dane miesiąca"
-                      }
-                      onPress={() => setShowFacts((value) => !value)}
-                    />
-                    {showFacts ? (
-                      <MonthlyTaxFactsEditor
-                        nip={nip}
-                        month={month}
-                        onSaved={() => setFactsRevision((value) => value + 1)}
-                      />
-                    ) : null}
                   </>
                 ) : null}
               </>
@@ -1172,17 +1257,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
+  monthPicker: { flex: 1 },
+  monthSummary: { color: c.secondary, textTransform: "capitalize" },
   month: {
-    flex: 1,
     textAlign: "center",
     color: c.text,
     fontWeight: "700",
     textTransform: "capitalize",
   },
   heading: { ...ui.type.title, color: c.text },
-  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: ui.space.sm },
-  metric: { flex: 1, minWidth: 120, gap: ui.space.xs, padding: ui.space.md, backgroundColor: c.surfaceMuted, borderRadius: ui.radius.control },
-  metricAmount: { fontSize: 19, fontWeight: "700", color: c.text, fontVariant: ["tabular-nums"] },
+  pageHeading: { flexDirection: "row", alignItems: "center", gap: ui.space.sm },
   heroAmount: { fontSize: 34 },
   detailDivider: { height: 1, backgroundColor: c.border, marginVertical: ui.space.sm },
   title: { fontSize: 16, fontWeight: "700", color: c.text },
@@ -1217,6 +1301,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
     color: c.text,
   },
+  touchRow: { minHeight: 48 },
   taxRow: {
     flexDirection: "row",
     alignItems: "center",

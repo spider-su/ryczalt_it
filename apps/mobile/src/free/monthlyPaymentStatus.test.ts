@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  inferMonthPaid,
+  describePayment,
   loadManualMonthPaid,
   loadMonthPaymentMark,
   paymentDifferences,
@@ -31,16 +31,12 @@ vi.mock("expo-file-system/legacy", () => ({
 describe("month payment status", () => {
   beforeEach(() => files.clear());
 
-  it("defaults to paid only when the calendar month is strictly more than two months old", () => {
-    expect(inferMonthPaid("2026-08", "2026-11")).toBe(true);
-    expect(inferMonthPaid("2026-09", "2026-11")).toBe(false);
-    expect(inferMonthPaid("2026-11", "2026-11")).toBe(false);
-    expect(inferMonthPaid("2026-12", "2026-11")).toBe(false);
-  });
-
-  it("applies the same boundary across January", () => {
-    expect(inferMonthPaid("2026-10", "2027-01")).toBe(true);
-    expect(inferMonthPaid("2026-11", "2027-01")).toBe(false);
+  it("distinguishes missing records, legacy records, corrections and exact confirmations", () => {
+    expect(describePayment(undefined, "100")).toBe("Brak potwierdzenia płatności");
+    expect(describePayment(undefined, "100", true)).toContain("bez kwoty");
+    expect(describePayment("100", undefined)).toContain("brak bieżącego wyliczenia");
+    expect(describePayment("100", "120")).toContain("Kwota zmieniona");
+    expect(describePayment("100", "100")).toBe("Oznaczono jako zapłacone");
   });
 
   it("stores and removes manual marks by company and month", async () => {
