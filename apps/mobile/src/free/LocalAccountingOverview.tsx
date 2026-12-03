@@ -478,6 +478,7 @@ export function LocalAccountingOverview({
     invoiceDisplayMonth(invoice) === month,
   );
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [newestFirst,setNewestFirst]=useState(true);
   const query = invoiceSearch.trim().toLocaleLowerCase("pl");
   const visible = monthly.filter(invoice => {
     if (direction !== "all" && invoice.direction !== direction) return false;
@@ -890,10 +891,7 @@ export function LocalAccountingOverview({
                         />
                       ))}
                     </View>
-                    <Text style={styles.muted}>
-                      Zapisane · sprzedaż {summary.issuedCount} · zakupy{" "}
-                      {summary.receivedCount}
-                    </Text>
+                    <View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Sprzedaż {summary.issuedCount} · Zakupy {summary.receivedCount}</Text><Pressable accessibilityRole="button" accessibilityLabel="Zmień kolejność faktur KSeF" onPress={()=>setNewestFirst(v=>!v)} style={styles.button}><Text style={styles.buttonLabel}>{newestFirst?"Najnowsze":"Najstarsze"}</Text></Pressable></View>
                     </> : null}
                     {!invoiceDetail ? (manualRows??[]).filter(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon="receipt-outline" title={i.supplier+" · "+money(manualAmounts(i).net.toString(),"zł")} subtitle={i.number+" · "+(manualDirection(i)==="issued"?"Sprzedaż":"Zakup")+" · "+manualMarket(i)+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
                     {!invoiceDetail && incomplete.length > 0 ? (
@@ -953,7 +951,7 @@ export function LocalAccountingOverview({
                           : "Brak faktur gotowych do wyświetlenia za ten miesiąc."}
                       </Text>
                     ) : (
-                      visible.filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
+                      [...visible].sort((a,b)=>(newestFirst?-1:1)*( (a.saleDate??a.issueDate).localeCompare(b.saleDate??b.issueDate))).filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -967,7 +965,7 @@ export function LocalAccountingOverview({
                         const open = expanded === invoice.ksefId;
                         const party = invoiceCounterparty(invoice);
                         return (
-                          <View style={styles.card} key={invoice.ksefId}>
+                          <View style={[styles.card,!open&&styles.compactInvoice]} key={invoice.ksefId}>
                             <Pressable
                               accessibilityRole="button"
                               accessibilityState={{ expanded: open, disabled: open }}
@@ -1342,6 +1340,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: "right",
   },
+  compactInvoice: {paddingVertical:8,paddingHorizontal:12},
   invoiceRow: {
     flexDirection: "row",
     alignItems: "center",
