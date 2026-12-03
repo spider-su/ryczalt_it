@@ -16,6 +16,7 @@ vi.mock("expo-network", () => ({ useNetworkState: vi.fn() }));
 vi.mock("./ksefCredentials", () => ({ loadKsefCredentialMetadata: vi.fn() }));
 vi.mock("./synchronizeKsefMonth", () => ({ synchronizeKsefMonth: vi.fn() }));
 vi.mock("./MonthPaymentStatus", () => ({ MonthPaymentStatus: vi.fn() }));
+vi.mock("./manualInvoiceStorage", () => ({ readManualInvoices: vi.fn(), saveManualInvoice: vi.fn() }));
 import { monthOffset } from "./LocalAccountingOverview";
 
 describe("invoice and tax month history boundary", () => {
