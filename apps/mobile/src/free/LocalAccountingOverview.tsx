@@ -759,9 +759,9 @@ export function LocalAccountingOverview({
             ref={scroll}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.content}
-            contentOffset={{ x: 0, y: invoiceDetail || annualView ? 0 : offsets.current[mode] }}
+            contentOffset={{ x: 0, y: 0 }}
             onScroll={(event) => {
-              if (!invoiceDetail && !annualView) offsets.current[mode] = event.nativeEvent.contentOffset.y;
+              if (!invoiceDetail && !annualView) offsets.current[mode] = Math.max(0, event.nativeEvent.contentOffset.y);
             }}
             scrollEventThrottle={32}
           >
