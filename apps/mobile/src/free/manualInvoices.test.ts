@@ -6,3 +6,15 @@ describe("manual EU invoices",()=>{
  it("accounts for output and deductible input VAT independently",()=>{expect(manualAmounts(validateManual(row))).toEqual({net:42500n,output:9775n,input:9775n});expect(manualAmounts({...row,deduction:50}).input).toBe(4888n);});
  it("rejects a future FX quote",()=>{expect(()=>validateManual({...row,rateDate:"2026-11-30"})).toThrow();});
 });
+
+import {ksefTaxEntries} from "./ksefTaxEntries";
+import {summarizeKsefMonth} from "./monthlyInvoiceSummary";
+it("adds domestic and EU B2B sales to revenue, never purchases or deductible VAT",()=>{
+ const pl:ManualInvoice={...row,id:"manual-pl",direction:"issued",market:"PL",currency:"PLN",rateScaled:"10000",rateDate:row.taxDate,deduction:0};
+ const eu:ManualInvoice={...row,id:"manual-eu",number:"2",direction:"issued",market:"EU",vatRate:0,deduction:0};
+ const ledger={taxpayerNip:"1234567890",invoices:[],manualInvoices:[validateManual(pl),validateManual(eu)]};
+ expect(manualAmounts(pl)).toEqual({net:10000n,output:2300n,input:0n});
+ expect(manualAmounts(eu)).toEqual({net:42500n,output:0n,input:0n});
+ expect(ksefTaxEntries(ledger,row.month,{},{},{}).months.get(row.month)).toEqual({revenue:52500n,outputVat:2300n,inputVat:0n});
+ expect(summarizeKsefMonth(ledger,row.month)).toMatchObject({issuedCount:2,receivedCount:0,issuedNetPlnMinor:"52500",issuedGrossPlnMinor:"54800"});
+});
