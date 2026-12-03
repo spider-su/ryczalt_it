@@ -794,7 +794,7 @@ export function LocalAccountingOverview({
                       <Text style={styles.title}>{month.slice(0,4)} · dostępne miesiące</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
                       <Text style={styles.total}>{annual.revenueCount?money(annual.revenue.toString(),"zł"):"—"}</Text>
-                      <Text style={styles.muted}>Pełne wyliczenia: {annual.completeCount}/{annual.rows.length} miesięcy</Text>
+                      <View style={styles.detailDivider}/><Text style={styles.title}>Miesiące z pełnym wyliczeniem · {annual.completeCount}/{annual.rows.length}</Text><View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Przychód netto w tych miesiącach</Text><Text style={styles.amount}>{annual.completeCount?money(annual.completeRevenue.toString(),"zł"):"—"}</Text></View>
                       {([["Na rękę",annual.remaining],["Średnio na rękę",annual.average],["Podatki i składki",annual.taxes],["Zakupy brutto",annual.costs]] as const).map(([label,value])=><View key={label} style={styles.taxRow}>
                         <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{annual.completeCount&&value!==null?money(value.toString(),"zł"):"—"}</Text>
                       </View>)}
