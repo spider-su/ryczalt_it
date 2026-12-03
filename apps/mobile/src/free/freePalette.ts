@@ -1,11 +1,11 @@
 // Semantic colors from Ryczalt's approved light theme (src/theme/theme.tsx).
 export const freeColors = {
-  canvas: "#F4F6F9",
+  canvas: "#FFF9F6",
   surface: "#FFFFFF",
-  surfaceMuted: "#F1F3F6",
+  surfaceMuted: "#F7F1EF",
   text: "#17263C",
   secondary: "#536176",
-  border: "#E3E8EF",
+  border: "#E8E1DF",
   accent: "#D20A32",
   accentSoft: "#FFF0F3",
   onAccent: "#FFFFFF",
