@@ -1,3 +1,4 @@
+import type { ManualInvoice } from "./manualInvoices";
 /**
  * Local-only accounting input contract. KSeF is the sole invoice provenance.
  * No manually created/imported invoices are accepted.
@@ -39,6 +40,8 @@ export interface KsefInvoice {
 export interface InvoiceLedger {
   taxpayerNip: string;
   invoices: KsefInvoice[];
+  /** Optional calculation-only overlay, never persisted by KSeF synchronization. */
+  manualInvoices?: ManualInvoice[];
   lastSuccessfulSync?: string;
   synchronizedMonths?: Record<string, string>;
 }

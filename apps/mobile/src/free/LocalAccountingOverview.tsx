@@ -1,3 +1,6 @@
+import { ManualInvoiceEditor } from "./ManualInvoiceEditor";
+import { readManualInvoices } from "./manualInvoiceStorage";
+import { manualAmounts, potentialDuplicate, type ManualInvoice } from "./manualInvoices";
 import { ExceptionalInvoiceEditor } from "./ExceptionalInvoiceEditor";
 import { loadSupplierVatRules } from "./supplierVatStorage";
 import type { SupplierVatRules } from "./purchaseVatRules";
@@ -229,6 +232,12 @@ export function LocalAccountingOverview({
     taxpayerNip: nip,
     invoices: [],
   });
+  const [manualRows,setManualRows]=useState<ManualInvoice[]|null>(null);
+  const [manualError,setManualError]=useState(false);
+  const [manualEditor,setManualEditor]=useState<ManualInvoice|"new"|null>(null);
+  useEffect(()=>{let live=true;setManualRows(null);setManualError(false);void readManualInvoices(nip).then(rows=>{if(live)setManualRows(rows);}).catch(()=>{if(live)setManualError(true);});return()=>{live=false;};},[nip]);
+  useEffect(()=>{setManualEditor(null);},[month,mode]);
+  const combinedLedger=useMemo(()=>({...ledger,manualInvoices:manualRows??[]}),[ledger,manualRows]);
   const [taxSettings, setTaxSettings] = useState<TaxSettings[]>([]);
   const [factsHistory, setFactsHistory] = useState<
     Record<string, MonthlyTaxFacts | null>
@@ -427,7 +436,7 @@ export function LocalAccountingOverview({
     () => ledger.invoices.some(needsBuyerIdentity),
     [ledger.invoices],
   );
-  const summary = summarizeKsefMonth(ledger, month, correctionLinks);
+  const summary = summarizeKsefMonth(combinedLedger, month, correctionLinks);
   const documents = useMemo(() => new Map(ledger.invoices.map(invoice => [invoice.ksefId, invoice])), [ledger.invoices]);
   const formatSync = (value: string) =>
     new Date(value).toLocaleString("pl-PL", {
@@ -437,10 +446,10 @@ export function LocalAccountingOverview({
   const calculate = (source: InvoiceLedger) => estimateCompleteTaxes(
     source, taxSettings, month, factsHistory, invoiceReviews, supplierVatRules, correctionLinks,
   );
-  const estimate: CompleteTaxEstimate = factsMonth === month && settingsLoaded && !settingsError
-      ? calculate(ledger) : {
+  const estimate: CompleteTaxEstimate = manualRows!==null && factsMonth === month && settingsLoaded && !settingsError
+      ? calculate(combinedLedger) : {
           missing: [
-            factsError
+            manualError ? "Nie można odczytać faktur spoza KSeF." : factsError
               ? "Nie można odczytać danych podatkowych miesiąca."
               : "Wczytywanie danych księgowych miesiąca",
           ],
@@ -453,18 +462,18 @@ export function LocalAccountingOverview({
   }
   const liability = paymentLiability(estimate);
   const annual=useMemo(()=>{
-    if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError)return null;
+    if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
     return annualEarnings(monthsSince2026(latestMonth).filter(m=>m.slice(0,4)===month.slice(0,4)).map(m=>({
       summary:summarizeKsefMonth(ledger,m,correctionLinks),covered:Boolean(ledger.synchronizedMonths?.[m]),
-      tax:estimateCompleteTaxes(ledger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
+      tax:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
     })));
-  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const nextPayments=useMemo(()=>{
-    if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError)return null;
+    if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
     const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]?.marks ?? {},
-      estimate:estimateCompleteTaxes(ledger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)}));
+      estimate:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)}));
     return upcomingPayments(periods,latestMonth,new Date());
-  },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,ledger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const monthly = projection.invoices.filter((invoice) =>
     invoiceDisplayMonth(invoice) === month,
   );
@@ -824,6 +833,9 @@ export function LocalAccountingOverview({
                         ) : null}
                         {nearest ? paymentRow(nearest) : null}
                         {syncRow}
+                    <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
+                    {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
+                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
                         <FreeListRow icon="documents-outline" title="Faktury w tym miesiącu"
                           subtitle={syncedAt || hasSourceInvoices ? `Sprzedaż: ${summary.issuedCount} · Zakupy: ${summary.receivedCount}` : "Brak potwierdzonego importu"}
                           onPress={() => onNavigate("invoices")} />
@@ -877,6 +889,7 @@ export function LocalAccountingOverview({
                       {summary.receivedCount}
                     </Text>
                     </> : null}
+                    {!invoiceDetail && direction!=="issued" ? (manualRows??[]).filter(i=>i.month===month&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon="receipt-outline" title={i.supplier+" · "+money(manualAmounts(i).net.toString(),"zł")} subtitle={i.number+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
                     {!invoiceDetail && incomplete.length > 0 ? (
                       <Text accessibilityRole="alert" style={styles.review}>
                         Faktury wymagające ręcznej weryfikacji: {incomplete.length}. Nie są uwzględnione w podatkach.
