@@ -1,6 +1,6 @@
 import type { KsefInvoice } from "./invoiceLedger";
 import { netPlnFromNbp, priorBusinessDay } from "./nbpInvoiceFx";
-export type ManualInvoice = {source:"manual"; direction?:"issued"|"received"; market?:"PL"|"EU"; id:string; month:string; supplier:string; vatId:string; number:string; kind:"service"|"goods"; currency:"PLN"|"EUR"|"USD"; netMinor:string; taxDate:string; rateScaled:string; rateDate:string; vatRate:23|8|5|0; deduction:100|50|0};
+export type ManualInvoice = {source:"manual"; direction?:"issued"|"received"; market?:"PL"|"EU"; id:string; month:string; supplier:string; vatId:string; number:string; kind:"service"|"goods"; currency:"PLN"|"EUR"|"USD"; netMinor:string; taxDate:string; rateScaled:string; rateDate:string; rateSource?:"NBP"|"manual"|"PLN"; vatRate:23|8|5|0; deduction:100|50|0};
 export function monthEnd(month:string):string {
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<"2026-01"||month>"2099-12") throw Error("Nieprawidłowy miesiąc");
  return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10);
@@ -23,6 +23,8 @@ export function validateManual(i:ManualInvoice):ManualInvoice {
  monthEnd(i.month);
  if(i.source!=="manual"||!/^manual-[a-z0-9-]+$/.test(i.id)||!i.supplier.trim()||!i.number.trim()||!i.vatId.trim()||!["service","goods"].includes(i.kind)||!["PLN","EUR","USD"].includes(i.currency)||!/^\d+$/.test(i.netMinor)||BigInt(i.netMinor)<=0n||!/^\d+$/.test(i.rateScaled)||BigInt(i.rateScaled)<=0n||i.taxDate.slice(0,7)!==i.month||!/^\d{4}-\d{2}-\d{2}$/.test(i.rateDate)||![23,8,5,0].includes(i.vatRate)||![100,50,0].includes(i.deduction))throw Error("Nieprawidłowa faktura spoza KSeF");
  if(!["issued","received"].includes(manualDirection(i))||!["PL","EU"].includes(manualMarket(i))|| (manualDirection(i)==="received"&&manualMarket(i)==="PL") || (manualDirection(i)==="issued"&&(i.deduction!==0||i.kind!=="service"||(manualMarket(i)==="EU"&&i.vatRate!==0))))throw Error("Nieobsługiwany rodzaj faktury");
+ priorBusinessDay(i.rateDate);
+ if(i.rateSource!==undefined&&!(["NBP","manual","PLN"] as string[]).includes(i.rateSource))throw Error("Nieprawidłowe źródło kursu");
  const prior=priorBusinessDay(i.taxDate);
  if(i.currency==="PLN"?i.rateScaled!=="10000":i.rateDate>prior)throw Error("Nieprawidłowy kurs walutowy");
  return i;

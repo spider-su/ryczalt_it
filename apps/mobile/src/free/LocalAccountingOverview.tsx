@@ -239,6 +239,7 @@ export function LocalAccountingOverview({
   const [manualEditor,setManualEditor]=useState<ManualInvoice|"new"|null>(null);
   useEffect(()=>{let live=true;setManualRows(null);setManualError(false);void readManualInvoices(nip).then(rows=>{if(live)setManualRows(rows);}).catch(()=>{if(live)setManualError(true);});return()=>{live=false;};},[nip]);
   useEffect(()=>{setManualEditor(null);},[month,mode]);
+  useEffect(()=>{if(!active||!manualEditor)return;const subscription=BackHandler.addEventListener("hardwareBackPress",()=>{setManualEditor(null);return true;});return()=>subscription.remove();},[active,manualEditor]);
   const combinedLedger=useMemo(()=>({...ledger,manualInvoices:manualRows??[]}),[ledger,manualRows]);
   const [taxSettings, setTaxSettings] = useState<TaxSettings[]>([]);
   const [factsHistory, setFactsHistory] = useState<
@@ -449,7 +450,7 @@ export function LocalAccountingOverview({
     () => ledger.invoices.some(needsBuyerIdentity),
     [ledger.invoices],
   );
-  const summary = summarizeKsefMonth(combinedLedger, month, correctionLinks);
+  const summary = summarizeKsefMonth(combinedLedger, month, correctionLinks, invoiceReviews);
   const documents = useMemo(() => new Map(ledger.invoices.map(invoice => [invoice.ksefId, invoice])), [ledger.invoices]);
   const formatSync = (value: string) =>
     new Date(value).toLocaleString("pl-PL", {
@@ -477,7 +478,7 @@ export function LocalAccountingOverview({
   const annual=useMemo(()=>{
     if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
     return annualEarnings(monthsSince2026(latestMonth).filter(m=>m.slice(0,4)===month.slice(0,4)).map(m=>({
-      summary:summarizeKsefMonth(combinedLedger,m,correctionLinks),covered:Boolean(ledger.synchronizedMonths?.[m]),
+      summary:summarizeKsefMonth(combinedLedger,m,correctionLinks,invoiceReviews),covered:Boolean(ledger.synchronizedMonths?.[m]),
       tax:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
     })));
   },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
@@ -648,6 +649,11 @@ export function LocalAccountingOverview({
     forecast: "Kalkulator B2B", reminders: "Nadchodzące zadania",
     obligation: obligationLabels[obligation], facts: "Dane miesiąca",
   };
+  if (manualEditor && mode==="invoices") return (
+    <ScrollView key="manual-editor" style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+{manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} manual={manualRows??[]} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
+    </ScrollView>
+  );
   if (panel && !annualView) {
     return (
       <ScrollView key={panel} style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -851,9 +857,7 @@ export function LocalAccountingOverview({
 </View>:null}
 {nextPayments?.length ? <View style={styles.card}><Text style={styles.title}>Najbliższe płatności</Text>{nextPayments.slice(0,3).map(paymentRow)}<Button label="Wszystkie terminy" onPress={()=>setPanel("reminders")}/></View>:null}
                         {syncRow}
-                    <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
                     {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
-                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} manual={manualRows??[]} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
                         <FreeListRow icon="documents-outline" title="Faktury w tym miesiącu"
                           subtitle={syncedAt || hasSourceInvoices ? `Sprzedaż: ${summary.issuedCount} · Zakupy: ${summary.receivedCount}` : "Brak potwierdzonego importu"}
                           onPress={() => onNavigate("invoices")} />
@@ -880,8 +884,7 @@ export function LocalAccountingOverview({
                   <>
                     {!invoiceDetail ? <>
                     {syncRow}
-                    <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
-                    {manualEditor?<ManualInvoiceEditor key={manualEditor==="new"?"new":manualEditor.id} nip={nip} month={month} existing={manualEditor==="new"?undefined:manualEditor} ksef={ledger.invoices} manual={manualRows??[]} onSaved={setManualRows} onClose={()=>setManualEditor(null)}/>:null}
+                    <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null} onPress={()=>setManualEditor("new")}/>
                     <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
                       placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);closeInvoice();}}
                       style={{borderWidth:1,borderColor:c.border,borderRadius:12,padding:12,color:c.text}} />
@@ -906,7 +909,7 @@ export function LocalAccountingOverview({
                     </View>
                     <View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Sprzedaż {summary.issuedCount} · Zakupy {summary.receivedCount}</Text><Pressable accessibilityRole="button" accessibilityLabel="Zmień kolejność faktur KSeF" onPress={()=>setNewestFirst(v=>!v)} style={styles.button}><Text style={styles.buttonLabel}>{newestFirst?"Najnowsze":"Najstarsze"}</Text></Pressable></View>
                     </> : null}
-                    {!invoiceDetail ? (manualRows??[]).filter(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon="receipt-outline" title={i.supplier+" · "+money(manualAmounts(i).net.toString(),"zł")} subtitle={i.number+" · "+(manualDirection(i)==="issued"?"Sprzedaż":"Zakup")+" · "+manualMarket(i)+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
+                    {!invoiceDetail ? (manualRows??[]).filter(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon={manualDirection(i)==="issued"?"arrow-up-circle-outline":"arrow-down-circle-outline"} title={i.supplier+" · "+money((manualAmounts(i).net+(manualDirection(i)==="issued"?manualAmounts(i).output:0n)).toString(),"zł")} subtitle={i.number+" · "+(manualDirection(i)==="issued"?"Sprzedaż":"Zakup")+" · "+manualMarket(i)+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
                     {!invoiceDetail && incomplete.length > 0 ? (
                       <Text accessibilityRole="alert" style={styles.review}>
                         Faktury wymagające ręcznej weryfikacji: {incomplete.length}. Nie są uwzględnione w podatkach.
@@ -1205,7 +1208,7 @@ export function LocalAccountingOverview({
                           <>
                             <View style={styles.detailDivider}/>
                             <Text style={styles.title}>Przychód i ryczałt</Text>
-                            <Text style={styles.muted}>Przychód KSeF: {money(estimate.breakdown.ksefRevenueMinor, "zł")}</Text>
+                            <Text style={styles.muted}>Przychód z faktur: {money(estimate.breakdown.ksefRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód do PIT: {money(estimate.breakdown.recognizedRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Przychód narastająco: {money(estimate.breakdown.ytdRevenueMinor, "zł")}</Text>
                             <Text style={styles.muted}>Składki społeczne zapłacone narastająco: {money(estimate.breakdown.ytdPaidSocialMinor, "zł")}</Text>

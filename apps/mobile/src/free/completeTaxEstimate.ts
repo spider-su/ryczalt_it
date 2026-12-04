@@ -139,11 +139,11 @@ export function estimateCompleteTaxes(
     if (facts?.confirmedRevenueMinor !== undefined) {
       const confirmed = amount(facts.confirmedRevenueMinor);
       if (confirmed < ksefRevenue) {
-        provisional.push("Potwierdzony przychód w " + month + " jest niższy niż KSeF. Sprawdź dane miesiąca.");
+        provisional.push("Potwierdzony przychód w " + month + " jest niższy niż suma faktur. Sprawdź dane miesiąca.");
       } else {
         bookedRevenue = confirmed;
         if (confirmed !== ksefRevenue)
-          assumptions.push("Przychód w " + month + " uzupełniono do potwierdzonej kwoty z ewidencji; VAT nadal wyłącznie z KSeF.");
+          assumptions.push("Przychód w " + month + " uzupełniono do potwierdzonej kwoty z ewidencji; VAT nadal z zapisanych faktur.");
       }
     }
     const netRevenue = bookedRevenue - revenueReductionCarry;
