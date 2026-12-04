@@ -432,7 +432,6 @@ export function LocalAccountingOverview({
 
   const handledRefresh = useRef(0);
   const refreshSelected = useEffectEvent(() => {
-    setAnnualView(false);
     setPanel("sync");
     void sync(month);
   });
