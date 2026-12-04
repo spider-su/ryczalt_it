@@ -47,7 +47,7 @@ import { LoadingState } from "../components/LoadingState";
 import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
 type Screen = WorkspaceMode | "settings";
-type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders" | "help";
+type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders" | "help" | "privacy";
 const workspacePreference = "ryczalt-it:workspace-view";
 type PersistedTab = "home" | "invoices" | "taxes";
 function restoredWorkspace(raw: string | null, latest: string): { month: string; tab: PersistedTab } {
@@ -172,7 +172,7 @@ function FreeContent() {
           if (!previous) return false;
           setError(null);
           setWizard(previous);
-        } else if (screen === "settings" && section === "help" && helpFromPrivacy) {
+        } else if (screen === "settings" && (section === "help" && helpFromPrivacy || section === "privacy")) {
           setSection("data");
           setHelpFromPrivacy(false);
         } else if (screen === "settings" && section && !settingsFromWorkspace) {
@@ -588,7 +588,7 @@ function FreeContent() {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                if (section === "help" && helpFromPrivacy) {
+                if ((section === "help" && helpFromPrivacy || section === "privacy")) {
                   setHelpFromPrivacy(false);
                   setSection("data");
                 } else if (settingsFromWorkspace) navigate(workspace);
@@ -597,7 +597,7 @@ function FreeContent() {
               style={styles.link}
             >
               <Text style={styles.back}>
-                {section === "help" && helpFromPrivacy ? "‹ Dane lokalne" : settingsFromWorkspace ? "‹ Wróć" : "‹ Ustawienia"}
+                {(section === "help" && helpFromPrivacy || section === "privacy") ? "‹ Dane lokalne" : settingsFromWorkspace ? "‹ Wróć" : "‹ Ustawienia"}
               </Text>
             </Pressable>
           ) : null}
@@ -691,10 +691,20 @@ function FreeContent() {
                   Po odtworzeniu kopii połącz KSeF i zsynchronizuj historię.
                 </Text>
               </View>
+              <FreeListRow icon="shield-checkmark-outline" title="Polityka prywatności" onPress={() => setSection("privacy")} />
               <FreeListRow icon="help-circle-outline" title="Pomoc i źródła" onPress={() => { setHelpFromPrivacy(true); setSection("help"); }} />
               <Pressable accessibilityRole="button" onPress={erase} style={styles.link}>
                 <Text style={styles.danger}>Usuń lokalny profil</Text>
               </Pressable>
+            </>
+          ) : null}
+          {!wizard && section === "privacy" ? (
+            <>
+              <Text accessibilityRole="header" style={styles.heading}>Polityka prywatności · Ryczałt IT</Text>
+              <Text style={styles.muted}>Ryczałt IT jest niezależną aplikacją. W trybie samodzielnym nie zakładasz konta Ryczałt IT. Profil, faktury i dane rozliczeń pozostają na urządzeniu, a token KSeF jest przechowywany w bezpiecznym magazynie systemowym.</Text>
+              <Text style={styles.muted}>Wyszukiwanie firmy wysyła NIP do oficjalnego Wykazu podatników VAT. Połączenie KSeF służy do uwierzytelnienia i pobrania faktur z oficjalnej usługi. Przy automatycznym przeliczeniu waluty aplikacja przesyła do NBP walutę i zakres dat. Przypomnienia są planowane lokalnie przez Androida.</Text>
+              <Text style={styles.muted}>Dane lokalne pozostają na urządzeniu do usunięcia profilu lub aplikacji. Eksportowana kopia JSON zawiera dane finansowe i nie zawiera tokenu KSeF. Kopia pozostaje w miejscu wskazanym przez użytkownika i trzeba usunąć ją osobno. Usunięcie tokenu z urządzenia nie unieważnia go w KSeF.</Text>
+              <Text style={styles.muted}>Kontakt w sprawie prywatności: alex.kotik.net@gmail.com. W wiadomości nie podawaj tokenu ani danych faktur.</Text>
             </>
           ) : null}
           {!wizard && section === "help" ? (

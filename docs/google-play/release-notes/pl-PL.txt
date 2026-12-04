@@ -1,1 +1,1 @@
-Pierwsza wersja testowa: wyszukiwanie firmy po NIP, lokalny profil oraz bezpieczna konfiguracja i test uwierzytelnienia KSeF.
+Faktury KSeF i spoza KSeF na jednej liście, z wyszukiwaniem oraz sortowaniem według daty. Szacunki ryczałtu, VAT i ZUS obejmują obsługiwane okresy 2026 r. Kopia JSON jest sprawdzana przed odtworzeniem i nie nadpisuje istniejących danych.
