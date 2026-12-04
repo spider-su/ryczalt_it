@@ -129,7 +129,17 @@ jobs:
           push: false
           load: true
           tags: ryczalt_it:ci-${{ github.sha }}
+          no-cache-filters: runtime
           cache-from: type=gha,scope=ryczalt-backend
           cache-to: type=gha,scope=ryczalt-backend,mode=max
+      - name: Scan backend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ryczalt_it:ci-${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
       - name: Start backend container and verify health
         run: ./apps/backend/scripts/smoke-container.sh "ryczalt_it:ci-${{ github.sha }}"
