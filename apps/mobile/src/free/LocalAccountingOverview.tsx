@@ -87,6 +87,7 @@ type Props = {
   mode: WorkspaceMode;
   active: boolean;
   startSync: boolean;
+  refreshRequest: number;
   notificationObligation: ObligationKey | null;
   onNotificationOpened: () => void;
   onSyncStarted: () => void;
@@ -105,6 +106,7 @@ export function LocalAccountingOverview({
   mode,
   active,
   startSync,
+  refreshRequest,
   notificationObligation,
   onNotificationOpened,
   onSyncStarted,
@@ -428,6 +430,17 @@ export function LocalAccountingOverview({
       startWizardSync();
   }, [startSync, active, credential, loadedNip, loadError, nip, syncState]);
 
+  const handledRefresh = useRef(0);
+  const refreshSelected = useEffectEvent(() => {
+    setPanel("sync");
+    void sync(month);
+  });
+  useEffect(() => {
+    if (!active || refreshRequest === 0 || handledRefresh.current === refreshRequest) return;
+    handledRefresh.current = refreshRequest;
+    refreshSelected();
+  }, [active, refreshRequest]);
+
   const projection = useMemo(
     () => projectEffectiveInvoices(ledger.invoices.filter(invoice => invoice.issueDate >= "2026-01-01"), correctionLinks),
     [ledger.invoices, correctionLinks],
@@ -478,6 +491,7 @@ export function LocalAccountingOverview({
     invoiceDisplayMonth(invoice) === month,
   );
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [newestFirst,setNewestFirst]=useState(true);
   const query = invoiceSearch.trim().toLocaleLowerCase("pl");
   const visible = monthly.filter(invoice => {
     if (direction !== "all" && invoice.direction !== direction) return false;
@@ -490,7 +504,7 @@ export function LocalAccountingOverview({
     (!query || [item.invoiceNumber, item.ksefId].some(value => value?.toLocaleLowerCase("pl").includes(query))),
   );
   const monthIssues = projection.unresolved.filter(issue => documents.get(issue.ksefId)?.issueDate.startsWith(month));
-  const nearest = nextPayments?.find(item => !item.overdue) ?? nextPayments?.at(-1);
+  
   const syncedAt = ledger.synchronizedMonths?.[month];
   const earnings = monthlyEarnings(summary,estimate,Boolean(syncedAt));
   const hasSourceInvoices = monthly.length > 0 || ledger.invoices.some((invoice) =>
@@ -759,9 +773,9 @@ export function LocalAccountingOverview({
             ref={scroll}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.content}
-            contentOffset={{ x: 0, y: invoiceDetail || annualView ? 0 : offsets.current[mode] }}
+            contentOffset={{ x: 0, y: 0 }}
             onScroll={(event) => {
-              if (!invoiceDetail && !annualView) offsets.current[mode] = event.nativeEvent.contentOffset.y;
+              if (!invoiceDetail && !annualView) offsets.current[mode] = Math.max(0, event.nativeEvent.contentOffset.y);
             }}
             scrollEventThrottle={32}
           >
@@ -794,7 +808,7 @@ export function LocalAccountingOverview({
                       <Text style={styles.title}>{month.slice(0,4)} · dostępne miesiące</Text>
                       {annual?<><Text style={styles.muted}>Przychód netto · {annual.revenueCount}/{annual.rows.length} miesięcy z danymi</Text>
                       <Text style={styles.total}>{annual.revenueCount?money(annual.revenue.toString(),"zł"):"—"}</Text>
-                      <Text style={styles.muted}>Pełne wyliczenia: {annual.completeCount}/{annual.rows.length} miesięcy</Text>
+                      <View style={styles.detailDivider}/><Text style={styles.title}>Miesiące z pełnym wyliczeniem · {annual.completeCount}/{annual.rows.length}</Text><View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Przychód netto w tych miesiącach</Text><Text style={styles.amount}>{annual.completeCount?money(annual.completeRevenue.toString(),"zł"):"—"}</Text></View>
                       {([["Na rękę",annual.remaining],["Średnio na rękę",annual.average],["Podatki i składki",annual.taxes],["Zakupy brutto",annual.costs]] as const).map(([label,value])=><View key={label} style={styles.taxRow}>
                         <Text style={styles.muted}>{label}</Text><Text style={styles.amount}>{annual.completeCount&&value!==null?money(value.toString(),"zł"):"—"}</Text>
                       </View>)}
@@ -814,7 +828,7 @@ export function LocalAccountingOverview({
                           </Text>
                           <Text style={styles.muted}>
                             {earnings
-                              ? "Na podstawie faktur. Po zakupach oraz szacowanych podatkach i składkach."
+                              ? "Po zakupach, podatkach i składkach."
                               : !syncedAt
                                 ? "Najpierw zakończ import faktur za ten miesiąc."
                                 : estimate.missing[0] ?? "Sprawdź dane rozliczenia za ten miesiąc."}
@@ -831,7 +845,11 @@ export function LocalAccountingOverview({
                             <Button primary label="Przejrzyj faktury" onPress={() => onNavigate("invoices")} />
                           : <Button primary label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
                         ) : null}
-                        {nearest ? paymentRow(nearest) : null}
+                        {earnings ? <View style={styles.metricPair}>
+<View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Przychód netto</Text><Text style={styles.amount}>{summary.issuedNetPlnMinor===null?"—":money(summary.issuedNetPlnMinor,"zł")}</Text></View>
+<View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Podatki i ZUS</Text><Text style={styles.amount}>{total}</Text></View>
+</View>:null}
+{nextPayments?.length ? <View style={styles.card}><Text style={styles.title}>Najbliższe płatności</Text>{nextPayments.slice(0,3).map(paymentRow)}<Button label="Wszystkie terminy" onPress={()=>setPanel("reminders")}/></View>:null}
                         {syncRow}
                     <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null||!month.startsWith("2026-")} onPress={()=>setManualEditor("new")}/>
                     {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
@@ -886,10 +904,7 @@ export function LocalAccountingOverview({
                         />
                       ))}
                     </View>
-                    <Text style={styles.muted}>
-                      Zapisane · sprzedaż {summary.issuedCount} · zakupy{" "}
-                      {summary.receivedCount}
-                    </Text>
+                    <View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Sprzedaż {summary.issuedCount} · Zakupy {summary.receivedCount}</Text><Pressable accessibilityRole="button" accessibilityLabel="Zmień kolejność faktur KSeF" onPress={()=>setNewestFirst(v=>!v)} style={styles.button}><Text style={styles.buttonLabel}>{newestFirst?"Najnowsze":"Najstarsze"}</Text></Pressable></View>
                     </> : null}
                     {!invoiceDetail ? (manualRows??[]).filter(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon="receipt-outline" title={i.supplier+" · "+money(manualAmounts(i).net.toString(),"zł")} subtitle={i.number+" · "+(manualDirection(i)==="issued"?"Sprzedaż":"Zakup")+" · "+manualMarket(i)+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
                     {!invoiceDetail && incomplete.length > 0 ? (
@@ -949,7 +964,7 @@ export function LocalAccountingOverview({
                           : "Brak faktur gotowych do wyświetlenia za ten miesiąc."}
                       </Text>
                     ) : (
-                      visible.filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
+                      [...visible].sort((a,b)=>(newestFirst?-1:1)*( (a.saleDate??a.issueDate).localeCompare(b.saleDate??b.issueDate))).filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -963,7 +978,7 @@ export function LocalAccountingOverview({
                         const open = expanded === invoice.ksefId;
                         const party = invoiceCounterparty(invoice);
                         return (
-                          <View style={styles.card} key={invoice.ksefId}>
+                          <View style={[styles.card,!open&&styles.compactInvoice]} key={invoice.ksefId}>
                             <Pressable
                               accessibilityRole="button"
                               accessibilityState={{ expanded: open, disabled: open }}
@@ -1113,16 +1128,14 @@ export function LocalAccountingOverview({
                       <Text style={total === "—" ? styles.title : styles.total}>{total === "—" ? "Brak pełnego wyliczenia" : total}</Text>
                       {total !== "—" && !liability ? <Text style={styles.review}>Wstępny szacunek</Text> : null}
                     </View>
-                    {obligationKeys.map((key) => {
+                    <View style={styles.card}>{obligationKeys.map((key) => {
                       const value = paymentEstimates[key];
                       const records = paymentHistory?.[month];
                       const status = !records ? "Stan płatności niedostępny"
                         : describePayment(records.marks[key], liability?.[key], records.legacy);
-                      return <FreeListRow key={key} icon="calendar-outline" title={obligationLabels[key]}
-                        subtitle={`${value === undefined ? "Kwota do ustalenia" : `${liability ? "Szacunek" : "Wstępny szacunek"}: ${money(value, "zł")}`} · ${status}
-Termin: ${taxDeadline(month, key).toLocaleDateString("pl-PL")}`}
-                        onPress={() => openObligation(key)} />;
-                    })}
+                      return <Pressable key={key} accessibilityRole="button" onPress={()=>openObligation(key)} style={[styles.taxRow,styles.touchRow]}><View style={styles.rowText}><Text style={styles.title}>{obligationLabels[key]}</Text><Text style={styles.muted}>{taxDeadline(month,key).toLocaleDateString("pl-PL")} · {status}</Text></View><Text style={styles.amount}>{value===undefined?"—":money(value,"zł")}</Text><Ionicons name="chevron-forward" size={16} color={c.secondary}/></Pressable>;
+                    })}</View>
+                    {paymentStatus()}
                     <Button label="Sprawdź dane miesiąca" onPress={() => { setFactsFromObligation(false); setPanel("facts"); }} />
                     <View style={styles.card}>
                       <Text style={styles.title}>Podpowiedzi do rozliczenia</Text>
@@ -1132,12 +1145,11 @@ Termin: ${taxDeadline(month, key).toLocaleDateString("pl-PL")}`}
                         {group.rows.map(row => <Pressable key={row.label} accessibilityRole="button"
                           accessibilityLabel={"Kopiuj "+row.label} style={styles.taxRow}
                           onPress={()=>void Clipboard.setStringAsync(copyableAmount(row.minor))}>
-                          <Text style={styles.muted}>{row.label}</Text>
-                          <Text style={styles.amount}>{money(row.minor,"zł")} · Kopiuj</Text>
+                          <Text style={[styles.muted,styles.rowText]}>{row.label}</Text>
+                          <Text style={styles.amount}>{money(row.minor,"zł")}</Text><Ionicons name="copy-outline" size={18} color={c.secondary}/>
                         </Pressable>)}
                       </View>)}
                     </View>
-                    {paymentStatus()}
                     {syncRow}
                     {settingsError ? (
                       <Text accessibilityRole="alert" style={styles.error}>
@@ -1288,6 +1300,7 @@ const styles = StyleSheet.create({
     textTransform: "capitalize",
   },
   heading: { ...ui.type.title, color: c.text },
+  metricPair: {flexDirection:"row",gap:8},
   pageHeading: { flexDirection: "row", alignItems: "center", gap: ui.space.sm },
   heroAmount: { fontSize: 34 },
   detailDivider: { height: 1, backgroundColor: c.border, marginVertical: ui.space.sm },
@@ -1340,6 +1353,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: "right",
   },
+  compactInvoice: {paddingVertical:8,paddingHorizontal:12},
   invoiceRow: {
     flexDirection: "row",
     alignItems: "center",
