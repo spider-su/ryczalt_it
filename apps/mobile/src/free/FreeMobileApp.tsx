@@ -6,7 +6,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useEffectEvent, useState } from "react";
 import { MonthEndReminderSettings, reconcileMonthEndReminders } from "./MonthEndReminderSettings";
 import {
-  ActivityIndicator,
   AppState,
   Alert,
   BackHandler,
@@ -43,6 +42,7 @@ import { loadTaxSettings } from "./taxSettings";
 import { freeColors as c } from "./freePalette";
 import { freeUi as ui } from "./freeUi";
 import { FreeListRow, type FreeIcon } from "./FreeListRow";
+import { LoadingState } from "../components/LoadingState";
 import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 
 type Screen = WorkspaceMode | "settings";
@@ -334,7 +334,13 @@ function FreeContent() {
     );
   }
 
-  const tabsVisible = Boolean(company && !loading && !wizard);
+  if (loading) return (
+    <SafeAreaView style={styles.root} edges={[...appEdgesForNavigation("hidden-tabs"), "left", "right"]}>
+      <StatusBar style="dark" />
+      <LoadingState state="loading" color={c.accent} textColor={c.secondary} />
+    </SafeAreaView>
+  );
+  const tabsVisible = Boolean(company && !wizard);
   return (
     <SafeAreaView
       style={styles.root}
@@ -391,7 +397,6 @@ function FreeContent() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
         >
-          {loading ? <ActivityIndicator color={c.accent} /> : null}
           {error ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {error}
