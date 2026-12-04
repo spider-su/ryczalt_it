@@ -1,18 +1,19 @@
 # Ryczałt IT
 
-**Short description:** Dane firmy z NIP i bezpieczna konfiguracja dostępu do KSeF.
+**Krótki opis:** Faktury KSeF, faktury ręczne i szacunki rozliczeń dla JDG.
 
-**Full description:**
+**Opis pełny**
 
-Ryczałt IT pomaga przedsiębiorcom prowadzącym jednoosobową działalność gospodarczą w Polsce.
+Ryczałt IT pomaga prowadzącym działalność gospodarczą przeglądać faktury i przygotować się do miesięcznego rozliczenia.
 
-• Sprawdź poprawność NIP i pobierz dane firmy z oficjalnego Wykazu podatników VAT.
-• Zapisz profil firmy lokalnie na swoim telefonie.
-• Bezpiecznie zapisz token KSeF i sprawdź możliwość uwierzytelnienia.
-• Usuń zapisane dane firmy i token z urządzenia.
+- Pobierz dane firmy z Wykazu podatników VAT i połącz KSeF, aby odczytywać faktury oraz korekty.
+- Dodaj obsługiwane faktury spoza KSeF: sprzedaż krajową, usługi B2B dla klientów z UE oraz zakupy z UE.
+- Sprawdź szacunki ryczałtu, VAT i ZUS dla obsługiwanych okresów 2026 r. Brak danych może uniemożliwić pełne wyliczenie.
+- Sprawdź terminy i oznacz płatności w aplikacji. Aplikacja nie wykonuje przelewów i nie składa deklaracji.
+- Przechowuj dane na urządzeniu i wykonaj kopię JSON. Plik kopii zawiera poufne dane i nie jest szyfrowany. Token KSeF nie trafia do kopii.
 
-Bezpłatny tryb nie wymaga konta Ryczałt IT ani własnego serwera producenta. Połączenie z internetem jest potrzebne do pobierania danych firmy i sprawdzania KSeF.
+Tryb samodzielny nie wymaga konta Ryczałt IT. Do pobierania danych firmy, faktur i kursów walut potrzebne jest połączenie z internetem.
 
-W tej wersji synchronizacja faktur i obliczanie PIT, VAT i ZUS nie są jeszcze dostępne. Test uwierzytelnienia nie potwierdza prawa do odczytu faktur.
+Aplikacja jest niezależna od Ministerstwa Finansów i NBP. Szacunki nie zastępują sprawdzenia rozliczenia.
 
-Aplikacja nie jest oficjalnym produktem Ministerstwa Finansów, nie składa deklaracji i nie zastępuje porady księgowej.
+Źródła: [Wykaz podatników VAT](https://www.gov.pl/web/kas/wykaz-podatnikow-vat), [Krajowy System e-Faktur](https://ksef.podatki.gov.pl/), [kursy NBP](https://nbp.pl/statystyka-i-sprawozdawczosc/kursy/).

@@ -40,9 +40,14 @@ export async function loadMonthPaymentMark(
   const path = markerPath(nip, month);
   if (!(await FS.getInfoAsync(path)).exists) return null;
   const value: unknown = JSON.parse(await FS.readAsStringAsync(path));
+  return parseMonthPaymentMark(value);
+}
+
+export function parseMonthPaymentMark(value: unknown): PaymentMark {
   if (
     !value ||
     typeof value !== "object" ||
+    Array.isArray(value) ||
     !("paid" in value) ||
     value.paid !== true ||
     ("liability" in value && !isLiability(value.liability))
@@ -86,6 +91,10 @@ export async function loadObligationMarks(nip:string, month:string):Promise<Obli
     return legacy?.liability ? {...legacy.liability} : {};
   }
   const value:unknown=JSON.parse(await FS.readAsStringAsync(path));
+  return parseObligationMarks(value);
+}
+
+export function parseObligationMarks(value: unknown): ObligationMarks {
   if (!value || typeof value!=="object" || Array.isArray(value)) throw Error("Invalid obligation marks");
   const result:ObligationMarks={};
   for(const key of keys) {

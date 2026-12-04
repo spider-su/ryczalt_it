@@ -19,10 +19,17 @@ export function PortableBackupPanel({nip,onRestored}:{nip:string;onRestored:()=>
   const result=await DocumentPicker.getDocumentAsync({type:"application/json",copyToCacheDirectory:true});
   if(result.canceled)return;
   const asset=result.assets[0];if(!asset)return;
-  if(asset.size!==undefined&&asset.size>50_000_000)throw Error("Kopia jest zbyt duża");
-  const count=await restoreBackup(nip,await FS.readAsStringAsync(asset.uri));
-  setMessage("Odtworzono pliki: "+count+". Odśwież KSeF.");
-  onRestored();
+  try {
+   const size = asset.size ?? await FS.getInfoAsync(asset.uri).then(info => info.exists ? info.size : undefined);
+   if(size!==undefined&&size>50_000_000)throw Error("Kopia jest zbyt duża");
+   const count=await restoreBackup(nip,await FS.readAsStringAsync(asset.uri));
+   setMessage("Odtworzono pliki: "+count+". Odśwież KSeF.");
+   onRestored();
+  } finally {
+   // The picker copies plaintext into app cache. Never delete the user's original.
+   if(FS.cacheDirectory && asset.uri.startsWith(FS.cacheDirectory))
+    await FS.deleteAsync(asset.uri,{idempotent:true});
+  }
  }
  const button=(label:string,onPress:()=>void)=><Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={{padding:14,backgroundColor:c.accentSoft,borderRadius:12}}><Text style={{color:c.accent,fontWeight:"700"}}>{label}</Text></Pressable>;
  return <View style={{gap:10}}>

@@ -261,16 +261,25 @@ export function LocalAccountingOverview({
   const [clock, setClock] = useState(Date.now);
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const remaining = Math.max(0, Math.ceil(((syncState?.retryAt ?? 0) - clock) / 1000));
+  const retryPending = remaining > 0;
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", state => { setForeground(state === "active"); setClock(Date.now()); });
-    const timer = setInterval(() => setClock(Date.now()), 1000);
-    return () => { subscription.remove(); clearInterval(timer); };
+    const subscription = AppState.addEventListener("change", state => {
+      setForeground(state === "active");
+      setClock(Date.now());
+    });
+    return () => subscription.remove();
   }, []);
+  useEffect(() => {
+    if (!foreground || !retryPending) return;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [foreground, retryPending]);
   useEffect(() => {
     let live = true;
     void readKsefSyncState(nip).then(state => {
       if (!live) return;
       if (state.retryAt) restoreKsefCooldown(state.retryAt);
+      setClock(Date.now());
       setSyncState(state);
     }).catch(() => { if (live) { setSyncState({}); setSyncError("Nie można odczytać stanu synchronizacji."); } });
     return () => { live = false; };
@@ -387,6 +396,7 @@ export function LocalAccountingOverview({
         ...(syncState.completedAt ? { completedAt: syncState.completedAt } : {}),
         ...(limit ? { retryAt: limit.retryAt, retryMonth: selectedMonth } : {}),
       };
+      setClock(Date.now());
       setSyncState(nextState);
       let stateWriteFailed = false;
       try { await writeKsefSyncState(nip, nextState); } catch { stateWriteFailed = true; }
@@ -450,7 +460,10 @@ export function LocalAccountingOverview({
     () => ledger.invoices.some(needsBuyerIdentity),
     [ledger.invoices],
   );
-  const summary = summarizeKsefMonth(combinedLedger, month, correctionLinks, invoiceReviews);
+  const summary = useMemo(
+    () => summarizeKsefMonth(combinedLedger, month, correctionLinks, invoiceReviews),
+    [combinedLedger, month, correctionLinks, invoiceReviews],
+  );
   const documents = useMemo(() => new Map(ledger.invoices.map(invoice => [invoice.ksefId, invoice])), [ledger.invoices]);
   const formatSync = (value: string) =>
     new Date(value).toLocaleString("pl-PL", {
@@ -481,7 +494,7 @@ export function LocalAccountingOverview({
       summary:summarizeKsefMonth(combinedLedger,m,correctionLinks,invoiceReviews),covered:Boolean(ledger.synchronizedMonths?.[m]),
       tax:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
     })));
-  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,ledger.synchronizedMonths,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const nextPayments=useMemo(()=>{
     if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
     const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]?.marks ?? {},
@@ -494,12 +507,33 @@ export function LocalAccountingOverview({
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const [newestFirst,setNewestFirst]=useState(true);
   const query = invoiceSearch.trim().toLocaleLowerCase("pl");
-  const visible = monthly.filter(invoice => {
-    if (direction !== "all" && invoice.direction !== direction) return false;
-    const party = invoiceCounterparty(invoice);
-    return !query || [invoice.invoiceNumber,invoice.ksefId,invoice.issueDate,invoice.saleDate,party?.name,party?.nip,
-      money(invoice.grossMinor,invoice.currency)].some(value=>value?.toLocaleLowerCase("pl").includes(query));
-  });
+  const matches = (fields: (string | undefined)[]) =>
+    !query || fields.some(value => value?.toLocaleLowerCase("pl").includes(query));
+  const hasDirection = (value: "issued" | "received") => direction === "all" || direction === value;
+  const manualGross = (invoice: ManualInvoice) => {
+    const amounts = manualAmounts(invoice);
+    return (amounts.net + (manualDirection(invoice) === "issued" ? amounts.output : 0n)).toString();
+  };
+  const visibleInvoices = [
+    ...monthly.filter(invoice => {
+      const party = invoiceCounterparty(invoice);
+      return hasDirection(invoice.direction) && matches([
+        invoice.invoiceNumber, invoice.ksefId, invoice.issueDate, invoice.saleDate, party?.name, party?.nip,
+        money(invoice.grossMinor, invoice.currency), formatMinorUnits(invoice.grossMinor, invoice.currency),
+      ]);
+    }).map(invoice => ({
+      source: "ksef" as const, invoice, id: invoice.ksefId,
+      date: invoice.direction === "issued" ? invoice.saleDate ?? invoice.issueDate : invoice.issueDate,
+    })),
+    ...(manualRows ?? []).filter(invoice =>
+      invoice.month === month && hasDirection(manualDirection(invoice)) && matches([
+        invoice.supplier, invoice.number, invoice.vatId, invoice.taxDate,
+        money(manualGross(invoice), "zł"), formatMinorUnits(manualGross(invoice), "zł"),
+        formatMinorUnits(invoice.netMinor, invoice.currency),
+      ]),
+    ).map(invoice => ({ source: "manual" as const, invoice, id: invoice.id, date: invoice.taxDate })),
+  ].sort((a, b) => (newestFirst ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
+    || a.source.localeCompare(b.source) || a.id.localeCompare(b.id));
   const visibleIncomplete = incomplete.filter(item =>
     (direction === "all" || direction === item.direction) &&
     (!query || [item.invoiceNumber, item.ksefId].some(value => value?.toLocaleLowerCase("pl").includes(query))),
@@ -808,6 +842,9 @@ export function LocalAccountingOverview({
             ) : null}
             {loadedNip === nip && !loadError ? (
               <>
+                {(mode === "home" || mode === "taxes") && !month.startsWith("2026-") ? (
+                  <Text style={styles.review}>Szacunki podatków i składek są dostępne dla miesięcy 2026 r. Faktury nadal można przeglądać.</Text>
+                ) : null}
                 {mode === "home" ? (
                   <>
                     {annualView?<View style={styles.card}>
@@ -883,7 +920,7 @@ export function LocalAccountingOverview({
                 {mode === "invoices" ? (
                   <>
                     {!invoiceDetail ? <>
-                    {syncRow}
+                    {syncNeedsAttention ? syncRow : null}
                     <Button label="+ Dodaj fakturę spoza KSeF" disabled={manualRows===null} onPress={()=>setManualEditor("new")}/>
                     <TextInput accessibilityLabel="Szukaj faktur" placeholder="Numer, kontrahent, data lub kwota"
                       placeholderTextColor={c.secondary} value={invoiceSearch} onChangeText={value=>{setInvoiceSearch(value);closeInvoice();}}
@@ -907,9 +944,8 @@ export function LocalAccountingOverview({
                         />
                       ))}
                     </View>
-                    <View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Sprzedaż {summary.issuedCount} · Zakupy {summary.receivedCount}</Text><Pressable accessibilityRole="button" accessibilityLabel="Zmień kolejność faktur KSeF" onPress={()=>setNewestFirst(v=>!v)} style={styles.button}><Text style={styles.buttonLabel}>{newestFirst?"Najnowsze":"Najstarsze"}</Text></Pressable></View>
+                    <View style={styles.taxRow}><Text style={[styles.muted,styles.rowText]}>Sprzedaż {summary.issuedCount} · Zakupy {summary.receivedCount}</Text><Pressable accessibilityRole="button" accessibilityLabel={newestFirst ? "Zmień kolejność, najnowsze faktury na początku" : "Zmień kolejność, najstarsze faktury na początku"} onPress={()=>setNewestFirst(v=>!v)} style={styles.button}><Text style={styles.buttonLabel}>{newestFirst?"Najnowsze":"Najstarsze"}</Text></Pressable></View>
                     </> : null}
-                    {!invoiceDetail ? (manualRows??[]).filter(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))).map(i=><FreeListRow key={i.id} icon={manualDirection(i)==="issued"?"arrow-up-circle-outline":"arrow-down-circle-outline"} title={i.supplier+" · "+money((manualAmounts(i).net+(manualDirection(i)==="issued"?manualAmounts(i).output:0n)).toString(),"zł")} subtitle={i.number+" · "+(manualDirection(i)==="issued"?"Sprzedaż":"Zakup")+" · "+manualMarket(i)+" · Poza KSeF"+(potentialDuplicate(i,ledger.invoices)?" · Możliwy duplikat":"")} onPress={()=>setManualEditor(i)}/>):null}
                     {!invoiceDetail && incomplete.length > 0 ? (
                       <Text accessibilityRole="alert" style={styles.review}>
                         Faktury wymagające ręcznej weryfikacji: {incomplete.length}. Nie są uwzględnione w podatkach.
@@ -959,7 +995,7 @@ export function LocalAccountingOverview({
                         Korekta {issue.ksefId}: {issue.reason}
                       </Text>
                     ))}
-                    {!invoiceDetail && visible.length === 0 && !(manualRows??[]).some(i=>i.month===month&&(direction==="all"||manualDirection(i)===direction)&&(!query||[i.supplier,i.number,i.vatId].some(v=>v.toLowerCase().includes(query)))) && visibleIncomplete.length === 0 && monthIssues.length === 0 ? (
+                    {!invoiceDetail && visibleInvoices.length === 0 && visibleIncomplete.length === 0 && monthIssues.length === 0 ? (
                       <Text style={styles.muted}>
                         {query || direction !== "all"
                           ? "Brak faktur dla wybranego filtra."
@@ -967,7 +1003,23 @@ export function LocalAccountingOverview({
                           : "Brak faktur gotowych do wyświetlenia za ten miesiąc."}
                       </Text>
                     ) : (
-                      [...visible].sort((a,b)=>(newestFirst?-1:1)*( (a.saleDate??a.issueDate).localeCompare(b.saleDate??b.issueDate))).filter(invoice => expandedIncomplete === null && (expanded === null || invoice.ksefId === expanded)).map((invoice) => {
+                      visibleInvoices.filter(item => expandedIncomplete === null &&
+                        (expanded === null || (item.source === "ksef" && item.id === expanded)),
+                      ).map(item => {
+                        if (item.source === "manual") {
+                          const invoice = item.invoice;
+                          const sale = manualDirection(invoice) === "issued";
+                          return (
+                            <FreeListRow
+                              key={`manual:${invoice.id}`}
+                              icon={sale ? "arrow-up-circle-outline" : "arrow-down-circle-outline"}
+                              title={`${invoice.supplier} · ${money(manualGross(invoice), "zł")}`}
+                              subtitle={`${invoice.taxDate} · ${invoice.number} · ${sale ? "Sprzedaż" : "Zakup"} · ${manualMarket(invoice)} · Poza KSeF${potentialDuplicate(invoice, ledger.invoices) ? " · Możliwy duplikat" : ""}`}
+                              onPress={() => setManualEditor(invoice)}
+                            />
+                          );
+                        }
+                        const invoice = item.invoice;
                         const original = documents.get(invoice.ksefId)!;
                         const review = sourceReview(original, invoiceReviews[invoice.ksefId], invoice.financialCorrection);
                         const exceptional =
@@ -1122,7 +1174,10 @@ export function LocalAccountingOverview({
                   </>
                 ) : null}
                 {mode === "invoices" && !invoiceDetail ? (
-                  <FreeListRow icon="people-outline" title="Kontrahenci" onPress={() => { setPartyFocus(null); onNavigate("counterparties"); }} />
+                  <>
+                    {!syncNeedsAttention ? syncRow : null}
+                    <FreeListRow icon="people-outline" title="Kontrahenci" onPress={() => { setPartyFocus(null); onNavigate("counterparties"); }} />
+                  </>
                 ) : null}
                 {mode === "taxes" ? (
                   <>
@@ -1176,21 +1231,21 @@ export function LocalAccountingOverview({
                       <View style={styles.card}>
                         <Text style={styles.title}>Faktury i VAT</Text>
                         <Text style={styles.muted}>
-                          KSeF: {summary.issuedCount} sprzedaży,{" "}
+                          Zapisane faktury: {summary.issuedCount} sprzedaży,{" "}
                           {summary.receivedCount} zakupów
                         </Text>
                         {syncedAt &&
                         summary.issuedNetPlnMinor !== null &&
                         summary.issuedVatPlnMinor !== null ? (
                           <Text style={styles.muted}>
-                            Sprzedaż KSeF: netto{" "}
+                            Sprzedaż (KSeF i poza KSeF): netto{" "}
                             {money(summary.issuedNetPlnMinor, "zł")} · VAT{" "}
                             {money(summary.issuedVatPlnMinor, "zł")}
                           </Text>
                         ) : null}
                         {syncedAt && summary.receivedVatPlnMinor !== null ? (
                           <Text style={styles.muted}>
-                            VAT z faktur zakupu przed odliczeniami:{" "}
+                            VAT z faktur zakupu KSeF przed odliczeniami:{" "}
                             {money(summary.receivedVatPlnMinor, "zł")}
                           </Text>
                         ) : null}

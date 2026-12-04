@@ -17,10 +17,13 @@ function path(nip: string, month: string): string {
   if (Platform.OS === "web" || !FS.documentDirectory) throw new Error("Native storage required");
   return FS.documentDirectory + "RyczaltIT/" + nip + "/" + month.slice(0,4) + "/" + month.slice(5) + "/taxes.json";
 }
-function validate(value: MonthlyTaxFacts, month: string): void {
-  if (value.month !== month || !AMOUNT.test(value.openingVatMinor) ||
-      !AMOUNT.test(value.paidZusSocialMinor) || !AMOUNT.test(value.paidZusHealthMinor) ||
-      (value.confirmedRevenueMinor !== undefined && !AMOUNT.test(value.confirmedRevenueMinor)))
+export function validateMonthlyTaxFacts(value: unknown, month: string): asserts value is MonthlyTaxFacts {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid monthly accounting facts");
+  const facts = value as Partial<MonthlyTaxFacts>;
+  const isAmount = (amount: unknown) => typeof amount === "string" && AMOUNT.test(amount);
+  if (month < "2026-01" || facts.month !== month || !isAmount(facts.openingVatMinor) ||
+      !isAmount(facts.paidZusSocialMinor) || !isAmount(facts.paidZusHealthMinor) ||
+      (facts.confirmedRevenueMinor !== undefined && !isAmount(facts.confirmedRevenueMinor)))
     throw new Error("Invalid monthly accounting facts");
 }
 /** Month-specific evidence: no implicit inheritance from previous periods. */
@@ -28,11 +31,11 @@ export async function loadMonthlyTaxFacts(nip: string, month: string): Promise<M
   const target = path(nip, month);
   if (!(await FS.getInfoAsync(target)).exists) return null;
   const facts = JSON.parse(await FS.readAsStringAsync(target)) as MonthlyTaxFacts;
-  validate(facts, month);
+  validateMonthlyTaxFacts(facts, month);
   return facts;
 }
 export async function saveMonthlyTaxFacts(nip: string, facts: MonthlyTaxFacts): Promise<void> {
-  validate(facts, facts.month);
+  validateMonthlyTaxFacts(facts, facts.month);
   const target = path(nip, facts.month);
   const folder = target.slice(0, target.lastIndexOf("/") + 1);
   await FS.makeDirectoryAsync(folder, { intermediates: true });

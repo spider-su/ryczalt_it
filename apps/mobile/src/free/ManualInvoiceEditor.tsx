@@ -32,7 +32,8 @@ export function ManualInvoiceEditor({nip,month,existing,ksef,manual,onSaved,onCl
  async function persist(row:ManualInvoice,remove=false){setBusy(true);setError("");try{onSaved(await saveManualInvoice(nip,row,remove));onClose();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}
  const button=(label:string,action:()=>void)=><Pressable accessibilityRole="button" disabled={busy} onPress={action} style={{padding:14,backgroundColor:c.accentSoft,borderRadius:12}}><Text style={{color:c.accent,fontWeight:"700",textAlign:"center"}}>{label}</Text></Pressable>;
  return <View style={{gap:12,padding:12,backgroundColor:c.surface,borderRadius:16}}>
- <Text style={{fontWeight:"700",fontSize:18,color:c.text}}>Faktura spoza KSeF · {month.slice(5)}/{month.slice(0,4)}</Text>
+ {button("‹ Wróć do faktur",onClose)}
+ <Text accessibilityRole="header" style={{fontWeight:"700",fontSize:18,color:c.text}}>Faktura spoza KSeF · {month.slice(5)}/{month.slice(0,4)}</Text>
  {choices(["issued","received"] as const,direction,v=>{setDirection(v);setMarket(v==="issued"?"PL":"EU");setCurrency(v==="issued"?"PLN":"EUR");setKind("service");setRate(23);})}
  {direction==="issued"?choices(["PL","EU"] as const,market,v=>{setMarket(v);setCurrency(v==="PL"?"PLN":"EUR");}):null}
  <Text style={{color:c.secondary}}>{direction==="issued"?"Klient":"Dostawca"}</Text>

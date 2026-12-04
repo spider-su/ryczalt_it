@@ -2,21 +2,19 @@
 
 App: **Ryczałt IT**, package **pl.investory.accounting** (intentionally retained), category Finance, free, default language Polish.
 
-## What actually works
-NIP checksum and official VAT register lookup, on-device company profile, KSeF token secure storage, authentication check. Invoice sync and tax calculations **are not yet available**. The app is independent of the proprietary backend in free mode, but needs internet to reach government APIs.
+## Closed-testing scope
 
-## Store submission
-1. Review the privacy policy and publish `docs/google-play/privacy-policy.html` at a permanent public HTTPS URL (e.g. GitHub Pages); test HTTP 200 and accessibility without login.
-2. Add that URL to Play Console and add an in-app privacy policy link before release.
-3. Generate/upload actual screenshots from a production-mode installed APK: at least two phone screenshots. Do not represent tax estimates or invoice sync as functional.
-4. Review and upload a 512x512 Play icon and 1024x500 feature graphic. Editable SVG source templates are in `assets/`; export PNG before upload.
-5. Confirm Play Console package is not already registered to another app. Package ID cannot change after first upload.
-6. Configure the **permanent Google Play upload key** once, following the local setup below. The AAB workflow must never generate a new key on a runner.
+The standalone Android app imports KSeF invoices and corrections, supports selected manual PL/EU invoice cases and FX conversion, and estimates monthly taxes for supported 2026 periods. Payments are local records and reminders use Android scheduling. Portable JSON backups are opt-in, unencrypted, and exclude the KSeF token. Explain this before real financial data is used.
 
-7. Manually run **Google Play Android AAB** workflow. Download `ryczalt-it-play-aab`. This workflow does **not** publish or submit automatically.
-8. Upload AAB to Internal testing in Play Console and opt in test devices. Verify install, NIP, secure token storage and real KSeF auth. Update versionCode for every subsequent upload.
-9. Complete app content declarations: Data Safety based on final SDK audit, Ads, App Access, Target Audience, Content Rating, Government Apps, Financial Features as applicable. Do not claim government affiliation.
-10. For personal developer accounts subject to the closed-testing requirement, complete 12 opted-in testers for 14 consecutive days before requesting production access.
+## Prepare the release
+
+1. Publish the approved [privacy policy](privacy-policy.html) on public HTTPS. Verify it opens without signing in. Enter it in Play Console. The app includes the policy under **Ustawienia → Dane lokalne i prywatność → Polityka prywatności**.
+2. Use the [Polish listing](listing/pl-PL.md), [English listing](listing/en-US.md), and current anonymized screenshots from the candidate APK. Keep the official sources and independence statement. Update Data Safety from the final signed bundle and check App access, content rating, ads, target audience, and relevant financial features declarations.
+3. Confirm the highest Android version code already used in **Play Console → App bundle explorer**. Run **Google Play Android AAB** on the exact candidate revision with a higher `version_code`. Use the existing upload key. The workflow builds an artifact and does not publish it.
+4. Install or upgrade via **Internal testing** on a physical Android device. Observe onboarding with and without KSeF access, a complete 2026 month, a corrected sale, manual EU/NBP entry, duplicates, backup round-trip, and a reminder opening the right month. Record the source SHA, version code and device.
+5. Prepare the Closed testing track, tester list, opt-in link and feedback address. If the account is subject to Google's newer personal-account requirements, production access requires at least 12 testers continuously opted in for 14 days.
+
+Reviewer route without credentials: confirm a permitted company profile, skip KSeF, then explore **Pulpit**, **Faktury → Dodaj fakturę spoza KSeF**, **Podatki** and **Ustawienia**. Full accounting acceptance requires a separately authorized KSeF profile. Do not send KSeF tokens, real invoices or backup files through ordinary feedback.
 
 ## Fix for missing PLAY_UPLOAD_KEYSTORE_BASE64
 
@@ -45,7 +43,7 @@ When the `Google Play Android AAB` workflow fails at `Configure Play upload sign
    The helper checks the keystore and alias locally, asks for both passwords without echoing them, then sets all four repository Actions secrets through `gh secret set` using stdin. It does not upload the keystore to the Git repository.
 
 4. Keep an **offline backup** of the keystore, its alias and both passwords. Treat the key as a sensitive credential. Verify the secret **names** (not values) under **GitHub → Settings → Secrets and variables → Actions → Repository secrets**.
-5. From **Actions → Google Play Android AAB → Run workflow** on `main`, build again and download the `ryczalt-it-play-aab` artifact. Upload the resulting signed AAB to your Play Console internal testing track.
+5. From **Actions → Google Play Android AAB → Run workflow** on `main` with the selected version code, build again and download the `ryczalt-it-play-aab` artifact. Upload the resulting signed AAB to your Play Console internal testing track.
 
 If the failure persists after all four secrets exist, read the new job log. Do **not** replace the keystore just to obtain a green job.
 
