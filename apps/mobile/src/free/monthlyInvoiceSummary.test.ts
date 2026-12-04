@@ -53,3 +53,9 @@ it("uses a corrected sale date and preserves purchase issue month",()=>{
   expect(summarizeKsefMonth(ledger,"2026-10").issuedCount).toBe(0);
   expect(summarizeKsefMonth(ledger,"2026-10").receivedCount).toBe(1);
 });
+
+it("uses reviewed PLN amounts for a foreign-currency invoice",()=>{
+ const invoice:KsefInvoice={...base,currency:"EUR"};
+ const ledger={taxpayerNip:base.taxpayerNip,invoices:[invoice]};
+ expect(summarizeKsefMonth(ledger,"2026-11",{},{"1":{ksefId:"1",direction:"issued",accountingMonth:"2026-11",bookedNetPlnMinor:"42500",bookedVatPlnMinor:"9775"}})).toMatchObject({issuedNetPlnMinor:"42500",issuedGrossPlnMinor:"52275"});
+});

@@ -2,7 +2,7 @@ import type { KsefInvoice } from "./invoiceLedger";
 import { netPlnFromNbp, priorBusinessDay } from "./nbpInvoiceFx";
 export type ManualInvoice = {source:"manual"; direction?:"issued"|"received"; market?:"PL"|"EU"; id:string; month:string; supplier:string; vatId:string; number:string; kind:"service"|"goods"; currency:"PLN"|"EUR"|"USD"; netMinor:string; taxDate:string; rateScaled:string; rateDate:string; vatRate:23|8|5|0; deduction:100|50|0};
 export function monthEnd(month:string):string {
- if(!/^2026-(0[1-9]|1[0-2])$/.test(month)) throw Error("Wybierz miesiąc 2026");
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<"2026-01"||month>"2099-12") throw Error("Nieprawidłowy miesiąc");
  return new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10);
 }
 export function parseManualAmount(value:string):string {

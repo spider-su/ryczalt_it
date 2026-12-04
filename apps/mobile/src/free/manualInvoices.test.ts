@@ -18,3 +18,10 @@ it("adds domestic and EU B2B sales to revenue, never purchases or deductible VAT
  expect(ksefTaxEntries(ledger,row.month,{},{},{}).months.get(row.month)).toEqual({revenue:52500n,outputVat:2300n,inputVat:0n});
  expect(summarizeKsefMonth(ledger,row.month)).toMatchObject({issuedCount:2,receivedCount:0,issuedNetPlnMinor:"52500",issuedGrossPlnMinor:"54800"});
 });
+
+it("supports recording invoices in later years without enabling unverified tax calculations",()=>{
+ expect(monthEnd("2027-02")).toBe("2027-02-28");
+ expect(monthEnd("2028-02")).toBe("2028-02-29");
+ expect(()=>monthEnd("2025-12")).toThrow();
+ expect(validateManual({...row,month:"2027-01",taxDate:"2027-01-31",rateDate:"2027-01-29"}).month).toBe("2027-01");
+});
