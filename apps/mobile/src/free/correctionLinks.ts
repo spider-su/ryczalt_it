@@ -15,7 +15,7 @@ function target(nip: string): string {
   if (!/^\d{10}$/.test(nip) || !FS.documentDirectory) throw new Error("Invalid correction storage");
   return FS.documentDirectory + "RyczaltIT/" + nip + "/correction-links.json";
 }
-function check(value: unknown): asserts value is Record<string, string> {
+export function validateCorrectionLinks(value: unknown): asserts value is Record<string, string> {
   if (!value || Array.isArray(value) || typeof value !== "object") throw new Error("Invalid correction references");
   for (const [id, parent] of Object.entries(value)) {
     if (!/^[A-Za-z0-9-]{1,160}$/.test(id) || typeof parent !== "string" ||
@@ -30,11 +30,11 @@ export async function loadCorrectionLinks(nip: string): Promise<Record<string, s
   const data = await cipher().decryptInvoiceRecord(await FS.readAsStringAsync(path),
     path.slice(FS.documentDirectory!.length));
   const parsed: unknown = JSON.parse(data);
-  check(parsed);
+  validateCorrectionLinks(parsed);
   return parsed;
 }
 export async function saveCorrectionLink(nip: string, id: string, parent: string): Promise<void> {
-  check({ [id]: parent });
+  validateCorrectionLinks({ [id]: parent });
   const path = target(nip);
   const links = await loadCorrectionLinks(nip);
   if (links[id] && links[id] !== parent) throw new Error("Conflicting KSeF correction metadata");

@@ -31,26 +31,27 @@ function file(nip:string,month:string):string {
  return FS.documentDirectory+"RyczaltIT/"+nip+"/"+month.slice(0,4)+"/"+month.slice(5)+"/invoice-review.json";
 }
 function validate(review:InvoiceReview):void {
- if(!/^[A-Za-z0-9-]{1,160}$/.test(review.ksefId)||!MONTH.test(review.accountingMonth)||
+ if (!review || typeof review !== "object" || Array.isArray(review)) throw Error("Invalid invoice accounting review");
+ if(typeof review.ksefId!=="string"||typeof review.accountingMonth!=="string"||!/^[A-Za-z0-9-]{1,160}$/.test(review.ksefId)||!MONTH.test(review.accountingMonth)||
     review.accountingMonth<"2026-01"||!["issued","received"].includes(review.direction))
    throw Error("Invalid invoice accounting review");
- if(review.deductibleVatMinor!==undefined&&!MONEY.test(review.deductibleVatMinor))
+ if(review.deductibleVatMinor!==undefined&&(typeof review.deductibleVatMinor!=="string"||!MONEY.test(review.deductibleVatMinor)))
    throw Error("Invalid deductible VAT override");
  if((review.bookedNetPlnMinor===undefined)!==(review.bookedVatPlnMinor===undefined))
    throw Error("Both PLN net and VAT are required");
- if(review.bookedNetPlnMinor!==undefined&&(!MONEY.test(review.bookedNetPlnMinor)||
+ if(review.bookedNetPlnMinor!==undefined&&(typeof review.bookedNetPlnMinor!=="string"||typeof review.bookedVatPlnMinor!=="string"||!MONEY.test(review.bookedNetPlnMinor)||
      !MONEY.test(review.bookedVatPlnMinor??"")))
    throw Error("Invalid verified PLN amounts");
  if((review.nbpRateScaled === undefined) !== (review.nbpEffectiveDate === undefined))
    throw Error("Incomplete NBP provenance");
- if(review.nbpRateScaled !== undefined && (!/^\d+$/.test(review.nbpRateScaled) || BigInt(review.nbpRateScaled) <= 0n ||
+ if(review.nbpRateScaled !== undefined && (typeof review.nbpRateScaled!=="string"||typeof review.nbpEffectiveDate!=="string"||!/^\d+$/.test(review.nbpRateScaled) || BigInt(review.nbpRateScaled) <= 0n ||
     !/^\d{4}-\d{2}-\d{2}$/.test(review.nbpEffectiveDate??"")))
    throw Error("Invalid NBP provenance");
  if(review.approvedThroughKsefId!==undefined && !/^[A-Za-z0-9-]{1,160}$/.test(review.approvedThroughKsefId))
    throw Error("Invalid approved KSeF document");
  if(review.sourceAmounts!==undefined && review.sourceAmounts!==true)
    throw Error("Invalid invoice amount provenance");
- if(review.vatAccountingMonth!==undefined && (!MONTH.test(review.vatAccountingMonth) || review.vatAccountingMonth<"2026-01"))
+ if(review.vatAccountingMonth!==undefined && (typeof review.vatAccountingMonth!=="string"||!MONTH.test(review.vatAccountingMonth) || review.vatAccountingMonth<"2026-01"))
    throw Error("Invalid VAT accounting period");
  if(review.direction==="issued"&&review.deductibleVatMinor!==undefined)
    throw Error("Sales invoice must not have deductible VAT");
@@ -58,13 +59,17 @@ function validate(review:InvoiceReview):void {
 export async function loadMonthInvoiceReviews(nip:string,month:string):Promise<MonthInvoiceReviews>{
  const path=file(nip,month);
  if(!(await FS.getInfoAsync(path)).exists)return {};
- const parsed=JSON.parse(await cipher().decryptInvoiceRecord(await FS.readAsStringAsync(path),context(path))) as MonthInvoiceReviews;
+ const parsed:unknown=JSON.parse(await cipher().decryptInvoiceRecord(await FS.readAsStringAsync(path),context(path)));
+ return parseInvoiceReviews(parsed);
+}
+export function parseInvoiceReviews(parsed:unknown):MonthInvoiceReviews{
  if(!parsed||Array.isArray(parsed)||typeof parsed!=="object")throw Error("Invalid invoice review data");
- for(const [key,value] of Object.entries(parsed)){
+ const reviews=parsed as MonthInvoiceReviews;
+ for(const [key,value] of Object.entries(reviews)){
    validate(value);
    if(value.ksefId!==key)throw Error("Invoice review ID mismatch");
  }
- return parsed;
+ return reviews;
 }
 export async function saveInvoiceReview(nip:string,issueMonth:string,review:InvoiceReview):Promise<void>{
  validate(review);

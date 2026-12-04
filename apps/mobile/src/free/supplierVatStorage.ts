@@ -16,9 +16,10 @@ function file(nip: string): string {
   if (!/^\d{10}$/.test(nip) || !FS.documentDirectory) throw new Error("Invalid taxpayer context");
   return FS.documentDirectory + "RyczaltIT/" + nip + "/supplier-vat-rules.json";
 }
-function validate(rules: SupplierVatRules): void {
+export function validateSupplierVatRules(rules: unknown): asserts rules is SupplierVatRules {
   if (!rules || typeof rules !== "object" || Array.isArray(rules)) throw Error("Invalid VAT supplier rules");
   for (const [nip, rule] of Object.entries(rules)) {
+    if (!rule || typeof rule !== "object" || typeof rule.supplierName !== "string" || typeof rule.supplierNip !== "string") throw Error("Invalid VAT supplier rule");
     validateSupplierRule(rule);
     if (nip !== rule.supplierNip) throw Error("Supplier identifier mismatch");
   }
@@ -29,7 +30,7 @@ export async function loadSupplierVatRules(nip: string): Promise<SupplierVatRule
   const data = await cipher().decryptInvoiceRecord(await FS.readAsStringAsync(target),
     target.slice(FS.documentDirectory!.length));
   const result = JSON.parse(data) as SupplierVatRules;
-  validate(result);
+  validateSupplierVatRules(result);
   return result;
 }
 let pending: Promise<unknown> = Promise.resolve();
@@ -38,7 +39,7 @@ export function saveSupplierVatRule(nip: string, rule: SupplierVatRule): Promise
     validateSupplierRule(rule);
     const target = file(nip);
     const next = { ...await loadSupplierVatRules(nip), [rule.supplierNip]: rule };
-    validate(next);
+    validateSupplierVatRules(next);
     await FS.makeDirectoryAsync(target.slice(0, target.lastIndexOf("/") + 1), { intermediates: true });
     const temp = target + ".tmp";
     await FS.writeAsStringAsync(temp, await cipher().encryptInvoiceRecord(JSON.stringify(next),
