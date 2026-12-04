@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
+import { PortableBackupPanel } from "./PortableBackupPanel";
 import { changeCompany } from "./companyWrites";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -92,6 +93,7 @@ function FreeContent() {
   const [settingsFromWorkspace, setSettingsFromWorkspace] = useState(false);
   const [helpFromPrivacy, setHelpFromPrivacy] = useState(false);
   const [notificationObligation, setNotificationObligation] = useState<ObligationKey | null>(null);
+  const [backupRevision,setBackupRevision]=useState(0);
   const [settingsRevision, setSettingsRevision] = useState(0);
   const [wizard, setWizard] = useState<WizardStep | null>("welcome");
   const [hasToken, setHasToken] = useState(false);
@@ -373,7 +375,7 @@ function FreeContent() {
           }
         >
           <LocalAccountingOverview
-            key={company.nip}
+            key={company.nip+":"+backupRevision}
             nip={company.nip}
             mode={workspace}
             active={screen !== "settings"}
@@ -684,8 +686,9 @@ function FreeContent() {
               </Text>
               <View style={styles.card}>
                 <Text style={styles.heading}>Zmiana urządzenia</Text>
+                {company?<PortableBackupPanel nip={company.nip} onRestored={()=>setBackupRevision(v=>v+1)}/>:null}
                 <Text style={styles.muted}>
-                  Faktury możesz ponownie pobrać z KSeF. Ponowny import nie odtworzy danych rozliczeń, wyjątków VAT ani oznaczeń płatności zapisanych na poprzednim urządzeniu.
+                  Po odtworzeniu kopii połącz KSeF i zsynchronizuj historię.
                 </Text>
               </View>
               <FreeListRow icon="help-circle-outline" title="Pomoc i źródła" onPress={() => { setHelpFromPrivacy(true); setSection("help"); }} />

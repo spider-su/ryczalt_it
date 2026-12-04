@@ -1,5 +1,9 @@
+import { resolveInvoicePln } from "./invoicePlnAmounts";
+import { sourceReview } from "./ksefTaxEntries";
+import type { InvoiceReview } from "./monthlyInvoiceReview";
+import type { EffectiveInvoice } from "./effectiveInvoices";
 import { manualAmounts, potentialDuplicate, manualDirection } from "./manualInvoices";
-import type { InvoiceLedger, KsefInvoice } from "./invoiceLedger";
+import type { InvoiceLedger } from "./invoiceLedger";
 import { projectEffectiveInvoices, invoiceDisplayMonth } from "./effectiveInvoices";
 
 export type MonthlyInvoiceSummary = {
@@ -21,15 +25,29 @@ export type MonthlyInvoiceSummary = {
  * foreign-currency invoices are present; FX must be independently verified.
  * Signed corrections are merged into one effective invoice and never counted twice.
  */
-export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: Readonly<Record<string, string>> = {}): MonthlyInvoiceSummary {
+export function summarizeKsefMonth(ledger: InvoiceLedger, month: string, links: Readonly<Record<string, string>> = {}, reviews: Readonly<Record<string, InvoiceReview>> = {}): MonthlyInvoiceSummary {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("Invalid month");
   const projection = projectEffectiveInvoices(ledger.invoices, links);
   const invoices = projection.invoices.filter((invoice) => invoiceDisplayMonth(invoice) === month);
   const issued = invoices.filter((invoice) => invoice.direction === "issued");
   const received = invoices.filter((invoice) => invoice.direction === "received");
-  const sum = (items: KsefInvoice[], field: "netMinor" | "vatMinor" | "grossMinor"): string | null =>
-    projection.unresolved.length || items.some((invoice) => invoice.currency !== "PLN") ? null :
-      items.reduce((total, invoice) => total + BigInt(invoice[field]), 0n).toString();
+  const source=new Map(ledger.invoices.map(i=>[i.ksefId,i]));
+  const sum = (items: EffectiveInvoice[], field: "netMinor" | "vatMinor" | "grossMinor"): string | null => {
+    if(projection.unresolved.length)return null;
+    let total=0n;
+    for(const invoice of items){
+      if(invoice.currency==="PLN"){total+=BigInt(invoice[field]);continue;}
+      for(const id of invoice.sourceKsefIds){
+        const doc=source.get(id);
+        if(!doc)return null;
+        const review=id===invoice.ksefId?sourceReview(doc,reviews[id],invoice.financialCorrection):reviews[id];
+        const amounts=resolveInvoicePln(doc,review,{});
+        if(!amounts)return null;
+        total+=field==="netMinor"?amounts.net:field==="vatMinor"?amounts.vat:amounts.net+amounts.vat;
+      }
+    }
+    return total.toString();
+  };
   const manual=(ledger.manualInvoices??[]).filter(i=>i.month===month&&!potentialDuplicate(i,ledger.invoices));
   const sales=manual.filter(i=>manualDirection(i)==="issued");
   const purchases=manual.filter(i=>manualDirection(i)==="received");
