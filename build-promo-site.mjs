@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir, copyFile, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -24,7 +25,11 @@ await mkdir(join(out,'js'), {recursive:true});
 for (const asset of ['css/tokens.css','css/rental-landing.css','css/it-calculator.css','js/it-calculator.js','js/it-calculator-ui.js']) {
   await copyFile(join(source,'static',asset), join(out,asset));
 }
+await copyFile(join(source,'static/favicon.svg'), join(out,'favicon.svg'));
 await writeFile(join(out,'index.html'), html);
 await writeFile(join(out,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
 await writeFile(join(out,'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+origin+'/</loc></url></urlset>\n');
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
+if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error('Unable to identify source revision');
+await writeFile(join(out,'revision.txt'), revision+'\n');
 console.log('Prepared '+out);

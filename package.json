@@ -1,0 +1,19 @@
+{
+  "name": "ryczalt-it-promo-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test:promo-calculator": "node --test apps/customer-web/src/test/js/it-calculator.test.cjs",
+    "build:promo": "node build-promo-site.mjs",
+    "test:promo-site": "node --test site/promo-site.test.mjs",
+    "test:promo": "npm run test:promo-calculator && npm run build:promo && npm run test:promo-site",
+    "preview:promo": "wrangler dev --env-file /dev/null",
+    "deploy:promo": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  }
+}
