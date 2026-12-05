@@ -61,7 +61,14 @@ function calculate(raw){
  let cumulativeRevenue=0n,previousTax=0n;for(const [i,m] of months.entries()){m.cost=cost/12n;m.social=social/12n;m.fund=fund/12n;m.health=monthlyHealth;cumulativeRevenue+=m.revenue;const deductibleMonthlyHealth=round(m.health,2n);const due=round(round(max(0n,cumulativeRevenue-BigInt(i+1)*(m.social+deductibleMonthlyHealth)),100n)*12n,100n)*100n; m.tax=i===11?tax-previousTax:max(0n,due-previousTax);previousTax+=m.tax;m.net=m.revenue-m.cost-m.social-m.fund-m.health-m.tax;}
  return {employment,b2b:{months,revenue,cost,social,fund,health,tax,advanceHealth:advance,healthAdjustment:health-advance*12n,net:revenue-cost-social-fund-health-tax},difference:revenue-cost-social-fund-health-tax-employment.net};
 }
+function equivalentRates(raw){
+ const s=validate(raw);if(!s)return null;
+ const rate=money(s.rate),days=BigInt(s.days),hours=BigInt(s.hours);
+ if(s.unit==="month")return {month:rate,day:round(rate*12n,days),hour:round(rate*12n,days*hours)};
+ if(s.unit==="day")return {month:round(rate*days,12n),day:rate,hour:round(rate,hours)};
+ return {month:round(rate*hours*days,12n),day:rate*hours,hour:rate};
+}
 function encode(s){const valid=validate(s);if(!valid)throw Error("Invalid scenario");return "#it-v1="+encodeURIComponent(JSON.stringify(valid));}
 function decode(hash){try{if(!hash.startsWith("#it-v1=")||hash.length>4096)return null;return validate(JSON.parse(decodeURIComponent(hash.slice(7))));}catch{return null;}}
-root.ITCalculator={DEFAULT,calculate,validate,encode,decode,money,calendarDays};
+root.ITCalculator={DEFAULT,calculate,equivalentRates,validate,encode,decode,money,calendarDays};
 })(globalThis);

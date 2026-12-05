@@ -7,10 +7,12 @@
   const by = (id) => document.getElementById(id);
   const keys = Object.keys(api.DEFAULT).filter((key) => key !== "v" && key !== "leaveByMonth");
   const fields = Object.fromEntries(keys.map((key) => [key, form.elements.namedItem(key)]));
+  const rateInputs = Object.fromEntries([...form.querySelectorAll("[data-rate-unit]")].map((field) => [field.dataset.rateUnit, field]));
   const monthLeaveFields = [...form.querySelectorAll("[data-month-leave]")];
   const fmt = (cents) => new Intl.NumberFormat("pl-PL", {
     style: "currency", currency: "PLN", maximumFractionDigits: 2,
   }).format(Number(cents) / 100);
+  const fmtRate = (cents) => `${cents / 100n},${String(cents % 100n).padStart(2, "0")}`;
 
   const read = () => {
     const scenario = {
@@ -55,6 +57,14 @@
 
   function update() {
     const scenario = read();
+    const equivalents = api.equivalentRates(scenario);
+    if (equivalents) {
+      Object.entries(rateInputs).forEach(([unit, field]) => {
+        if (unit === scenario.unit) {
+          if (document.activeElement !== field) field.value = scenario.rate;
+        } else field.value = fmtRate(equivalents[unit]);
+      });
+    }
     if (scenario.calendar !== "custom") {
       scenario.days = api.calendarDays(scenario.calendar).reduce((sum, day) => sum + day, 0);
       fields.days.value = String(scenario.days);
@@ -141,7 +151,14 @@
     update();
   }
 
-  form.addEventListener("input", update);
+  form.addEventListener("input", (event) => {
+    const unit = event.target.dataset.rateUnit;
+    if (unit) {
+      fields.unit.value = unit;
+      fields.rate.value = event.target.value;
+    }
+    update();
+  });
   form.addEventListener("change", (event) => {
     if (event.target === fields.leaveAllocation && fields.leaveAllocation.value === "monthly") {
       seedMonthlyLeave();
