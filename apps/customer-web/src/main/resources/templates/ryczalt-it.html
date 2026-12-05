@@ -21,8 +21,12 @@
 <section class="section-wrap it-layout" aria-label="Kalkulator B2B i UoP">
 <form id="it-form" class="info-card it-fields">
 <h2>Twoje warunki</h2>
-<label>Jednostka stawki B2B<select name="unit"><option value="month">Miesiąc bez urlopu</option><option value="day">Dzień</option><option value="hour">Godzina</option></select></label>
-<label>Stawka B2B netto (zł)<input name="rate" inputmode="decimal" value="25000"></label>
+<input type="hidden" name="unit" value="month"><input type="hidden" name="rate" value="25000">
+<fieldset class="it-rate-fields"><legend>Stawka B2B netto (zł)</legend><div class="it-rate-grid">
+<label>Za godzinę<input data-rate-unit="hour" inputmode="decimal" value="148,22" aria-label="Stawka B2B netto za godzinę"></label>
+<label>Za dzień<input data-rate-unit="day" inputmode="decimal" value="1185,77" aria-label="Stawka B2B netto za dzień"></label>
+<label>Za miesiąc bez urlopu<input data-rate-unit="month" inputmode="decimal" value="25000" aria-label="Stawka B2B netto za miesiąc bez urlopu"></label>
+</div><small>Wpisz stawkę w dowolnym polu, a pozostałe przeliczą się według rocznej liczby dni roboczych i godzin dziennie. Miesięczny ekwiwalent zakłada miesiąc bez urlopu.</small></fieldset>
 <label>UoP brutto / miesiąc (zł)<input name="salary" inputmode="decimal" value="25000"></label>
 <label class="it-check"><input type="checkbox" name="equal"> Porównaj przy identycznym rocznym budżecie firmy (zastępuje stawkę B2B)</label>
 <label>Koszty miesięczne po odliczeniu VAT (zł)<input name="cost" inputmode="decimal" value="150"></label>
