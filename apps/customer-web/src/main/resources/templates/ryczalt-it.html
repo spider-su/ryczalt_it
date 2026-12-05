@@ -26,7 +26,7 @@
 <label class="it-check"><input type="checkbox" name="equal"> Porównaj przy identycznym rocznym budżecie firmy (zastępuje stawkę B2B)</label>
 <label>Koszty miesięczne po odliczeniu VAT (zł)<input name="cost" inputmode="decimal" value="150"></label>
 <details open><summary>Urlop i ZUS</summary>
-<label>Dni robocze przed urlopem / rok<input name="days" type="number" min="1" max="366" value="252"></label>
+<label>Kalendarz B2B 2026<select name="calendar"><option value="holidays">Pon.–pt. bez polskich świąt</option><option value="weekdays">Pon.–pt. ze świętami</option><option value="custom">Własna liczba dni rocznie</option></select></label><label>Dni robocze przed urlopem / rok<input name="days" type="number" min="1" max="366" value="253"></label>
 <label>Niepłatne dni wolne B2B<input name="leave" type="number" min="0" value="20"></label>
 <label>Godziny dziennie (stawka godzinowa)<input name="hours" type="number" min="1" max="24" value="8"></label>
 <label>Ubezpieczenie JDG<select name="insurance"><option value="standard">Pełny ZUS</option><option value="employment">Inna UoP spełniająca warunki (tylko zdrowotna)</option></select></label>
@@ -45,6 +45,7 @@
 <p class="it-note">Szacunek ekonomiczny za pełny rok 2026. UoP: jedna umowa, bez ulg, PPK i autorskich kosztów, składka wypadkowa pracodawcy 1,67%. PIT roczny po rozliczeniu, nie miesięczna lista płac. B2B: pełny rok działalności, koszty nie obniżają ryczałtu, VAT odzyskiwalny pominięty. Odliczenie zdrowotnej zakłada zapłatę całej rocznej należności w roku. Dodatkowa UoP nie jest doliczana do zarobków. Uprawnienie do ryczałtu i sposób rozliczenia wymagają indywidualnej weryfikacji.</p>
 <noscript>Włącz JavaScript, aby korzystać z kalkulatora.</noscript></div>
 </section>
+<section class="section-wrap info-card it-results" id="it-month-section"><h2>Rozliczenie miesiąc po miesiącu · 2026</h2><p class="it-note">Urlop rozłożony proporcjonalnie na miesiące. Święta w sobotę nie zmniejszają dni B2B; ewentualne dodatkowe dni wolne uwzględnij jako urlop. PIT i zdrowotna to rozkład rocznego szacunku ekonomicznego, nie faktyczne terminy zaliczek ani listy płac.</p><div class="it-month-scroll" tabindex="0" role="region" aria-label="Miesięczne porównanie"><table><thead><tr><th>Miesiąc</th><th>Dni rob.</th><th>Urlop</th><th>Dni płatne</th><th>B2B przychód</th><th>B2B ZUS i zdrow.</th><th>B2B PIT</th><th>B2B netto</th><th>UoP PIT</th><th>UoP netto</th></tr></thead><tbody id="it-months"></tbody></table></div></section>
 <section id="aplikacja" class="section-wrap section-block"><div class="section-heading"><p class="eyebrow">Ryczałt IT na Androida</p><h2>Policz prognozę. Potem kontroluj rzeczywiste zarobki.</h2><p>Mobilny asystent dla polskich JDG na ryczałcie 12% z miesięcznym VAT. Bez obowiązkowego konta na dodatkowym serwerze.</p></div>
 <div class="card-grid three"><article class="info-card"><h3>Faktury KSeF</h3><p>Sprzedaż, zakupy i korekty w jednym miejscu.</p></article><article class="info-card"><h3>PIT, VAT i ZUS</h3><p>Lokalne szacunki podatków i podpowiedzi do rozliczenia.</p></article><article class="info-card"><h3>Przypomnienia</h3><p>Terminy podatków i wystawienia faktur na koniec miesiąca.</p></article></div>
 <p>Dane księgowe są przechowywane na urządzeniu. Połączenie z KSeF jest potrzebne do pobrania faktur.</p>
