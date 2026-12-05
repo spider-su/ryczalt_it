@@ -22,7 +22,7 @@ describe("MF VAT registry lookup", () => {
         statusVat: "Czynny", workingAddress: "Kraków",
       }, requestId: "sample-request" } }),
     });
-    const result = await lookupCompanyByNip("5261040828", new Date(2026, 10, 8), request as unknown as typeof fetch);
+    const result = await lookupCompanyByNip("5261040828", new Date("2026-11-08T12:00:00Z"), request as unknown as typeof fetch);
     expect(request.mock.calls[0]?.[0]).toBe("https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/5261040828?date=2026-11-08");
     expect(result.name).toBe("Testowa Firma");
     expect(result.statusVat).toBe("Czynny");
@@ -33,7 +33,7 @@ describe("MF VAT registry lookup", () => {
       ok: true,
       json: async () => ({ result: { subject: { nip: "0000000000", name: "Other" } } }),
     });
-    await expect(lookupCompanyByNip("5261040828", new Date(2026, 10, 8), request as unknown as typeof fetch))
+    await expect(lookupCompanyByNip("5261040828", new Date("2026-11-08T12:00:00Z"), request as unknown as typeof fetch))
       .rejects.toThrow("Nie znaleziono");
   });
   it("does not call the network for invalid NIP", async () => {
@@ -42,4 +42,14 @@ describe("MF VAT registry lookup", () => {
       .rejects.toThrow("Nieprawidłowy NIP");
     expect(request).not.toHaveBeenCalled();
   });
+});
+
+it("uses Warsaw date across UTC midnight and exposes sanitized registry error code", async () => {
+ const request = vi.fn().mockResolvedValue({ok:false,status:400,json:async()=>({code:"WL-103",message:"private detail"})});
+ await expect(lookupCompanyByNip("5261040828",new Date("2026-12-05T23:30:00Z"),request as unknown as typeof fetch)).rejects.toThrow("HTTP 400, WL-103, data: 2026-12-06");
+ expect(request.mock.calls[0]?.[0]).toContain("date=2026-12-06");
+});
+it("handles non-JSON HTTP failures without exposing raw response", async () => {
+ const request=vi.fn().mockResolvedValue({ok:false,status:400,json:async()=>{throw Error("HTML");}});
+ await expect(lookupCompanyByNip("5261040828",new Date("2026-12-05T12:00:00Z"),request as unknown as typeof fetch)).rejects.toThrow("HTTP 400, data: 2026-12-05");
 });
