@@ -1,0 +1,36 @@
+name: Promotional site CI
+on:
+  pull_request:
+    paths:
+      - 'apps/customer-web/src/**'
+      - 'build-promo-site.mjs'
+      - 'wrangler.jsonc'
+      - 'site/**'
+      - '.github/workflows/promo-site-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/customer-web/src/**'
+      - 'build-promo-site.mjs'
+      - 'wrangler.jsonc'
+      - 'site/**'
+      - '.github/workflows/promo-site-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test apps/customer-web/src/test/js/it-calculator.test.cjs
+      - run: node build-promo-site.mjs
+      - run: node --test site/promo-site.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ryczalt-it-promo-site
+          path: dist/promo-site
+          if-no-files-found: error

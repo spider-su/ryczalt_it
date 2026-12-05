@@ -1,0 +1,9 @@
+{
+  "name": "ryczalt-it",
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist/promo-site",
+    "html_handling": "auto-trailing-slash"
+  }
+}
