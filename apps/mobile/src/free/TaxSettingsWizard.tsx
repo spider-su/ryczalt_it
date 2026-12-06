@@ -10,7 +10,7 @@ import {
 } from "./taxSettings";
 
 const fields = [
-  ["priorYearRevenueMinor", "Przychód za poprzedni rok dla ZUS (PLN, opcjonalnie)"],
+  ["priorYearRevenueMinor", "Przewidywany roczny przychód dla ZUS (PLN, opcjonalnie)"],
 ] as const;
 type AmountField = (typeof fields)[number][0];
 const thisMonth = () => {
@@ -136,7 +136,7 @@ export function TaxSettingsWizard({
           <Text style={{fontSize:26,fontWeight:"800",color:c.text}}>Ryczałt 12%</Text>
           <Text style={styles.label}>VAT czynny · miesięczny</Text>
           <Text style={styles.hint}>{active.jdgActive===false?"JDG nieaktywna":active.qualifyingUop?"UoP + JDG":"JDG"}</Text>
-          <Text style={styles.hint}>Przychód poprzedniego roku: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":formatMinorUnitsSummary(active.priorYearRevenueMinor,"zł")}</Text>
+          <Text style={styles.hint}>Roczny przychód przyjęty do szacunku ZUS: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":formatMinorUnitsSummary(active.priorYearRevenueMinor,"zł")}</Text>
         </>:null}
       </View>
       <Pressable accessibilityRole="button" style={styles.save} onPress={()=>{setMonth(thisMonth());copyPrevious();setEditing(true);}}><Text style={styles.saveText}>Zmień konfigurację</Text></Pressable>
@@ -213,7 +213,7 @@ export function TaxSettingsWizard({
         placeholder="0"
       />
       <Text style={styles.hint}>
-        Szacunek składki zdrowotnej według przychodu poprzedniego roku po odliczeniu właściwych składek społecznych. Puste pole lub 0 oznacza domyślny najwyższy próg (powyżej 300 tys. zł). Metoda uproszczona wymaga spełnienia warunków ZUS i rozliczenia rocznego.
+        Podaj przewidywany przychód roczny po odliczeniu właściwych składek społecznych, np. na podstawie poprzedniego roku. Puste pole lub 0 oznacza domyślny najwyższy próg (powyżej 300 tys. zł). Przy uproszczonej metodzie opłacania składki użyj rzeczywistego przychodu poprzedniego roku, jeśli spełniasz warunki ZUS. Składka podlega rozliczeniu rocznemu.
         Te ustawienia obowiązują od wskazanego miesiąca. Zapłacone składki i VAT
         wprowadza się oddzielnie w danych miesiąca.
       </Text>
