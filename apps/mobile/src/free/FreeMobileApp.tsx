@@ -59,7 +59,7 @@ function restoredWorkspace(raw: string | null, latest: string): { month: string;
   return result;
 }
 
-const wizardSteps = ["welcome", "company", "tax", "ksef", "ready"] as const;
+const wizardSteps = ["company", "tax", "ksef"] as const;
 type WizardStep = (typeof wizardSteps)[number];
 const tabs = [
   ["home", "Pulpit", "grid-outline"],
@@ -95,8 +95,7 @@ function FreeContent() {
   const [notificationObligation, setNotificationObligation] = useState<ObligationKey | null>(null);
   const [backupRevision,setBackupRevision]=useState(0);
   const [settingsRevision, setSettingsRevision] = useState(0);
-  const [wizard, setWizard] = useState<WizardStep | null>("welcome");
-  const [hasToken, setHasToken] = useState(false);
+  const [wizard, setWizard] = useState<WizardStep | null>("company");
   const [firstSync, setFirstSync] = useState(false);
   const [refreshRequest,setRefreshRequest]=useState(0);
   const [loading, setLoading] = useState(true);
@@ -229,6 +228,7 @@ function FreeContent() {
   }, []);
 
   async function search() {
+    if (busy || !validNip(nip)) return;
     setError(null);
     setCandidate(null);
     setBusy(true);
@@ -244,6 +244,13 @@ function FreeContent() {
       setBusy(false);
     }
   }
+
+  const autoLookup = useEffectEvent(() => { if (!candidate && !error && company?.nip !== nip) void search(); });
+  useEffect(() => {
+    if (loading || wizard !== "company" || !validNip(nip)) return;
+    const timer = setTimeout(() => autoLookup(), 450);
+    return () => clearTimeout(timer);
+  }, [loading, wizard, nip]);
 
   async function confirm() {
     if (!candidate || busy) return;
@@ -292,7 +299,7 @@ function FreeContent() {
       });
       setCompany(completed);
       setFirstSync(sync);
-      navigate(sync ? "invoices" : "home");
+      navigate("home");
       setWizard(null);
     } catch {
       setError("Nie udało się zakończyć konfiguracji. Spróbuj ponownie.");
@@ -323,7 +330,7 @@ function FreeContent() {
                 setCandidate(null);
                 setNip("");
                 setError(null);
-                setWizard("welcome");
+                setWizard("company");
                 setFirstSync(false);
                 setMonth(currentMonth());
                 void AsyncStorage.removeItem(workspacePreference).catch(() => undefined);
@@ -431,7 +438,7 @@ function FreeContent() {
                 <Text style={styles.groupLabel}>Krok {wizardSteps.indexOf(wizard) + 1} z {wizardSteps.length}</Text>
                 <Text style={styles.wizardPrivacy}>Dane na urządzeniu</Text>
               </View>
-              {wizard !== "welcome" ? (
+              {wizard !== "company" ? (
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
@@ -444,33 +451,6 @@ function FreeContent() {
                 >
                   <Text style={styles.back}>‹ Wstecz</Text>
                 </Pressable>
-              ) : null}
-              {wizard === "welcome" ? (
-                <>
-                  <Text accessibilityRole="header" style={styles.welcome}>
-                    Rozliczenia Twojej firmy
-                  </Text>
-                  <Text style={styles.muted}>
-                    Faktury KSeF, szacunki podatków i terminy w jednym miejscu.
-                  </Text>
-                  <View style={styles.card}>
-                    <Ionicons
-                      name="phone-portrait-outline"
-                      size={24}
-                      color={c.accent}
-                      accessible={false}
-                    />
-                    <Text style={styles.heading}>Dane na urządzeniu</Text>
-                    <Text style={styles.muted}>
-                      Tryb samodzielny działa bez konta Ryczałt IT. Internet
-                      jest potrzebny do pobrania danych firmy i faktur KSeF.
-                    </Text>
-                  </View>
-                  <Action
-                    label="Zacznij konfigurację"
-                    onPress={() => moveWizard("company")}
-                  />
-                </>
               ) : null}
               {wizard === "tax" && company ? (
                 <>
@@ -494,38 +474,8 @@ function FreeContent() {
                   </Text>
                   <KsefSetup
                     nip={company.nip}
-                    onContinue={(saved) => {
-                      setHasToken(saved);
-                      moveWizard("ready");
-                    }}
-                  />
-                </>
-              ) : null}
-              {wizard === "ready" && company ? (
-                <>
-                  <Text accessibilityRole="header" style={styles.welcome}>
-                    Firma jest gotowa
-                  </Text>
-                  <View style={styles.card}>
-                    <CompanyDetails company={company} />
-                  </View>
-                  <Text style={styles.muted}>
-                    {hasToken
-                      ? "Pobierz faktury, aby przygotować pierwsze rozliczenie."
-                      : "Możesz połączyć KSeF później w ustawieniach."}
-                  </Text>
-                  {hasToken ? (
-                    <Action
-                      label="Pobierz pierwsze faktury"
-                      disabled={busy}
-                      onPress={() => void finish(true)}
-                    />
-                  ) : null}
-                  <Action
-                    label="Przejdź do pulpitu"
-                    secondary={hasToken}
-                    disabled={busy}
-                    onPress={() => void finish(false)}
+                    onContinue={(verified) => void finish(verified)}
+                    completing={busy}
                   />
                 </>
               ) : null}
@@ -618,7 +568,7 @@ function FreeContent() {
                 maxLength={13}
                 value={nip}
                 onChangeText={(value) => {
-                  setNip(value);
+                  setNip(value.replace(/[^0-9]/g, "").slice(0, 10));
                   setCandidate(null);
                   setError(null);
                 }}
@@ -626,6 +576,7 @@ function FreeContent() {
                 placeholderTextColor={c.secondary}
                 editable={!busy}
               />
+              {nip.length === 10 && !validNip(nip) ? <Text accessibilityRole="alert" style={styles.muted}>Nieprawidłowy NIP — sprawdź cyfry.</Text> : nip.length > 0 && nip.length < 10 ? <Text style={styles.muted}>Wpisano {nip.length} z 10 cyfr.</Text> : null}
               <Action
                 label={busy ? "Pobieranie…" : "Pobierz dane firmy"}
                 disabled={busy || !validNip(nip)}
@@ -637,7 +588,7 @@ function FreeContent() {
                   <CompanyDetails company={candidate} />
                   <Action
                     label={
-                      wizard ? "Potwierdź firmę" : "Zapisz firmę na urządzeniu"
+                      wizard ? "Potwierdź i przejdź do podatków" : "Zapisz firmę na urządzeniu"
                     }
                     disabled={busy}
                     onPress={() => void confirm()}
