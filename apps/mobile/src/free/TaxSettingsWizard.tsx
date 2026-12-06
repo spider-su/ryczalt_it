@@ -145,7 +145,7 @@ export function TaxSettingsWizard({
         <Text style={styles.heading}>Ustawienia podatkowe</Text>
       ) : null}
       <Text style={styles.hint}>
-        JDG • ryczałt 12% • czynny VAT • rozliczenie miesięczne
+        JDG • czynny VAT • rozliczenie miesięczne
       </Text>
       {onSaved && history.length > 0 ? (
         <Pressable
@@ -194,6 +194,14 @@ export function TaxSettingsWizard({
           ? "Zapisana konfiguracja"
           : "Nowa konfiguracja"}
       </Text>
+      <Text style={styles.label}>Stawka ryczałtu</Text>
+      <View style={styles.switchGroup}>
+        <View style={styles.switchRow} accessibilityLabel="12 procent, wybrana stawka ryczałtu">
+          <Text style={[styles.radio, styles.radioSelected]}>●</Text>
+          <Text style={styles.switchLabel}>12% — usługi IT objęte tą stawką</Text>
+        </View>
+        <Text style={styles.hint}>Inne stawki nie są jeszcze obsługiwane. Stawka zależy od rodzaju świadczonych usług.</Text>
+      </View>
       <Text style={styles.label}>Przewidywany roczny przychód dla ZUS</Text>
       <View accessibilityRole="radiogroup" style={styles.switchGroup}>
         {revenueOptions.map(option => {
