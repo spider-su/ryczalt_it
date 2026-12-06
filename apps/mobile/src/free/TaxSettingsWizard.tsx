@@ -219,16 +219,16 @@ export function TaxSettingsWizard({
       </Text>
       <View style={styles.switchGroup}>
         <View style={styles.switchRow}><Text style={styles.switchLabel}>Aktywna działalność JDG</Text><Switch accessibilityLabel="Aktywna działalność JDG" value={jdgActive} disabled={saving} onValueChange={v=>{setJdgActive(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
-        <Text style={styles.label}>Czy UoP jest Twoim głównym tytułem do ubezpieczeń?</Text>
+        <Text style={styles.label}>Ubezpieczenie — JDG czy JDG + UoP?</Text>
         <View accessibilityRole="radiogroup">
-          {([{ value: false, label: "Nie — JDG jest głównym tytułem do ubezpieczeń" }, { value: true, label: "Tak — UoP z wynagrodzeniem co najmniej minimalnym" }] as const).map(option => (
+          {([{ value: false, label: "100% JDG — główne ubezpieczenie" }, { value: true, label: "JDG + UoP — wynagrodzenie co najmniej minimalne" }] as const).map(option => (
             <Pressable key={String(option.value)} accessibilityRole="radio" accessibilityState={{ checked: qualifyingUop === option.value, disabled: saving }} disabled={saving} style={styles.switchRow} onPress={() => { if (qualifyingUop !== option.value) { setQualifyingUop(option.value); setVoluntarySickness(false); setSaved(false); } }}>
               <Text style={[styles.radio, qualifyingUop === option.value && styles.radioSelected]}>{qualifyingUop === option.value ? "●" : "○"}</Text>
               <Text style={styles.switchLabel}>{option.label}</Text>
             </Pressable>
           ))}
         </View>
-        <Text style={styles.hint}>Jeśli wynagrodzenie z UoP nie spełnia warunku zwolnienia ze składek społecznych JDG, wybierz pierwszą opcję. Składka zdrowotna JDG nadal obowiązuje.</Text>
+        <Text style={styles.hint}>Wybór dotyczy składek społecznych, nie podziału składki zdrowotnej. Jeśli UoP nie spełnia warunku zwolnienia ze składek społecznych JDG, wybierz pierwszą opcję.</Text>
         <View style={styles.switchRow}><Text style={styles.switchLabel}>Dobrowolne chorobowe</Text><Switch accessibilityLabel="Dobrowolne chorobowe" value={voluntarySickness} disabled={saving||!jdgActive||qualifyingUop} onValueChange={v=>{setVoluntarySickness(v);setSaved(false);}} trackColor={{true:c.accent,false:c.border}}/></View>
       </View>
       <View style={styles.row}>
