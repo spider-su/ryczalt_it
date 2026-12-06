@@ -1,4 +1,3 @@
-import { formatMinorUnitsSummary, formatEditableMinorUnits as toDisplay } from "../utils/money";
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -9,19 +8,21 @@ import {
   type TaxSettings,
 } from "./taxSettings";
 
-const fields = [
-  ["priorYearRevenueMinor", "Przewidywany roczny przychód dla ZUS (PLN, opcjonalnie)"],
+const revenueOptions = [
+  { value: "6000000", label: "Do 60 000 zł" },
+  { value: "30000000", label: "Powyżej 60 000 zł do 300 000 zł" },
+  { value: "0", label: "Powyżej 300 000 zł" },
 ] as const;
-type AmountField = (typeof fields)[number][0];
+function revenueBand(value: string): string {
+  const amount = BigInt(value);
+  return amount === 0n || amount > 30000000n ? "0" : amount <= 6000000n ? "6000000" : "30000000";
+}
+function revenueLabel(value: string): string {
+  return revenueOptions.find(option => option.value === revenueBand(value))!.label;
+}
 const thisMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
-const toMinor = (value: string): string => {
-  if (!/^\d+(?:[,.]\d{1,2})?$/.test(value.trim()))
-    throw Error("Wpisz poprawną kwotę PLN");
-  const [whole, cents = ""] = value.trim().replace(",", ".").split(".");
-  return (BigInt(whole!) * 100n + BigInt(cents.padEnd(2, "0"))).toString();
 };
 export function TaxSettingsWizard({
   nip,
@@ -36,9 +37,7 @@ export function TaxSettingsWizard({
   const [jdgActive, setJdgActive] = useState(true);
   const [qualifyingUop, setQualifyingUop] = useState(false);
   const [voluntarySickness, setVoluntarySickness] = useState(false);
-  const [values, setValues] = useState<Record<AmountField, string>>({
-    priorYearRevenueMinor: "",
-  });
+  const [revenue, setRevenue] = useState("0");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -71,18 +70,14 @@ export function TaxSettingsWizard({
     if (!loaded || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
     const existing = settingsForMonth(history, month);
     if (!existing) return;
-    setValues({
-      priorYearRevenueMinor: existing.priorYearRevenueMinor === "0" ? "" : toDisplay(existing.priorYearRevenueMinor),
-    });
+    setRevenue(existing.priorYearRevenueMinor);
     setJdgActive(existing.jdgActive ?? true);
     setQualifyingUop(existing.qualifyingUop ?? false);
     setVoluntarySickness(existing.voluntarySickness ?? false);
   }, [loaded, history, month]);
   function copyPrevious() {
     if (!effective) return;
-    setValues({
-      priorYearRevenueMinor: effective.priorYearRevenueMinor === "0" ? "" : toDisplay(effective.priorYearRevenueMinor),
-    });
+    setRevenue(effective.priorYearRevenueMinor);
     setJdgActive(effective.jdgActive ?? true);
     setQualifyingUop(effective.qualifyingUop ?? false);
     setVoluntarySickness(effective.voluntarySickness ?? false);
@@ -106,7 +101,7 @@ export function TaxSettingsWizard({
         ryczaltRate: "12",
         vatPayer: true,
         settlement: "monthly",
-        priorYearRevenueMinor: values.priorYearRevenueMinor.trim() ? toMinor(values.priorYearRevenueMinor) : "0",
+        priorYearRevenueMinor: revenue,
         openingVatMinor: original?.openingVatMinor ?? "0",
         paidZusSocialMinor: original?.paidZusSocialMinor ?? "0",
         paidZusHealthMinor: original?.paidZusHealthMinor ?? "0",
@@ -125,7 +120,6 @@ export function TaxSettingsWizard({
       setSaving(false);
     }
   }
-  const [key, label] = fields[0];
   const active = settingsForMonth(history, thisMonth());
   if (!onSaved && loaded && history.length > 0 && !editing) return (
     <View style={styles.container}>
@@ -136,7 +130,7 @@ export function TaxSettingsWizard({
           <Text style={{fontSize:26,fontWeight:"800",color:c.text}}>Ryczałt 12%</Text>
           <Text style={styles.label}>VAT czynny · miesięczny</Text>
           <Text style={styles.hint}>{active.jdgActive===false?"JDG nieaktywna":active.qualifyingUop?"UoP + JDG":"JDG"}</Text>
-          <Text style={styles.hint}>Roczny przychód przyjęty do szacunku ZUS: {active.priorYearRevenueMinor==="0"?"domyślny najwyższy próg":formatMinorUnitsSummary(active.priorYearRevenueMinor,"zł")}</Text>
+          <Text style={styles.hint}>Roczny przychód przyjęty do szacunku ZUS: {revenueLabel(active.priorYearRevenueMinor)}</Text>
         </>:null}
       </View>
       <Pressable accessibilityRole="button" style={styles.save} onPress={()=>{setMonth(thisMonth());copyPrevious();setEditing(true);}}><Text style={styles.saveText}>Zmień konfigurację</Text></Pressable>
@@ -200,20 +194,18 @@ export function TaxSettingsWizard({
           ? "Zapisana konfiguracja"
           : "Nowa konfiguracja"}
       </Text>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        style={styles.input}
-        keyboardType="decimal-pad"
-        value={values[key]}
-        onChangeText={(v) => {
-          setValues((old) => ({ ...old, [key]: v }));
-          setSaved(false);
-        }}
-        placeholder="0"
-      />
+      <Text style={styles.label}>Przewidywany roczny przychód dla ZUS</Text>
+      <View accessibilityRole="radiogroup" style={styles.switchGroup}>
+        {revenueOptions.map(option => {
+          const selected = revenueBand(revenue) === option.value;
+          return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: saving }} disabled={saving} style={styles.switchRow} onPress={() => { if (!selected) setRevenue(option.value); setSaved(false); }}>
+            <Text style={[styles.radio, selected && styles.radioSelected]}>{selected ? "●" : "○"}</Text>
+            <Text style={styles.switchLabel}>{option.label}</Text>
+          </Pressable>;
+        })}
+      </View>
       <Text style={styles.hint}>
-        Podaj przewidywany przychód roczny po odliczeniu właściwych składek społecznych, np. na podstawie poprzedniego roku. Puste pole lub 0 oznacza domyślny najwyższy próg (powyżej 300 tys. zł). Przy uproszczonej metodzie opłacania składki użyj rzeczywistego przychodu poprzedniego roku, jeśli spełniasz warunki ZUS. Składka podlega rozliczeniu rocznemu.
+        Wybierz przewidywany roczny przychód po odliczeniu właściwych składek społecznych, np. na podstawie poprzedniego roku. Domyślnie wybieramy najwyższy próg. To szacunek składki zdrowotnej, nie deklaracja rzeczywistego przychodu. Metoda uproszczona wymaga spełnienia warunków ZUS i rozliczenia rocznego.
         Te ustawienia obowiązują od wskazanego miesiąca. Zapłacone składki i VAT
         wprowadza się oddzielnie w danych miesiąca.
       </Text>
@@ -262,6 +254,8 @@ const styles = StyleSheet.create({
   container: { gap: 12 },
   switchGroup: { backgroundColor:c.surface, borderRadius:16, paddingHorizontal:12, borderWidth:1, borderColor:c.border },
   switchRow: { flexDirection:"row", alignItems:"center", minHeight:56, gap:12, paddingVertical:6 },
+  radio: { fontSize: 22, color: c.secondary },
+  radioSelected: { color: c.accent },
   switchLabel: { flex:1, color:c.text, fontWeight:"600" },
   historyRow: { padding:12, gap:4, backgroundColor:c.surface, borderRadius:12, borderWidth:1, borderColor:c.border },
   heading: { fontSize: 17, fontWeight: "700", color: c.text },
