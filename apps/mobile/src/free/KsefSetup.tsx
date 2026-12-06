@@ -1,7 +1,9 @@
 import { freeColors as c } from "./freePalette";
 import { useEffect, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import {
   Alert,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -15,7 +17,9 @@ import {
   getKsefTokenForAuthentication,
   type KsefCredentialMetadata,
 } from "./ksefCredentials";
-import { KsefAuthClient } from "./ksefAuth";
+import { KsefAuthClient, KsefAuthError } from "./ksefAuth";
+import { KsefInvoiceReader } from "./ksefInvoiceReader";
+import { findKsefRateLimit } from "./ksefRateLimit";
 import { KsefAndroidEncryptor } from "./ksefNativeEncryption";
 import { companyRevision, serializeCompanyWrite } from "./companyWrites";
 import { loadCompany } from "./localCompany";
@@ -29,6 +33,7 @@ export function KsefSetup({
   onContinue?: (verified: boolean) => void;
   completing?: boolean;
 }) {
+  const [guideOpen, setGuideOpen] = useState(false);
   const [token, setToken] = useState("");
   const [metadata, setMetadata] = useState<KsefCredentialMetadata | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +45,8 @@ export function KsefSetup({
     let live = true;
     setLoading(true);
     setMetadata(null);
+    setToken("");
+    setGuideOpen(false);
     setVerified(false);
     setError(null);
     void loadKsefCredentialMetadata(nip)
@@ -67,7 +74,7 @@ export function KsefSetup({
   }
 
   async function save() {
-    if (!token.trim() || saving || loading) return;
+    if (!token.trim() || saving || loading || verifying || completing) return;
     setSaving(true);
     setError(null);
     try {
@@ -88,24 +95,50 @@ export function KsefSetup({
   }
 
   async function verifyConnection() {
-    if (verifying || loading || !metadata) return;
+    if (verifying || saving || loading || completing || !metadata) return;
     setVerifying(true);
     setError(null);
     setVerified(false);
     try {
+      const revision = companyRevision();
       const savedToken = await getKsefTokenForAuthentication(nip);
       if (!savedToken) throw new Error("Nie znaleziono zapisanego tokenu.");
       // Only official production KSeF endpoints; auth tokens stay in memory and
       // are discarded immediately. Do not persist API JWTs or log exceptions.
       const auth = new KsefAuthClient("production", new KsefAndroidEncryptor());
-      await auth.authenticate(nip, savedToken);
+      const { accessToken } = await auth.authenticate(nip, savedToken);
+      const reader = new KsefInvoiceReader(fetch, true, () => withActiveCompany(revision, async () => {}));
+      // A tiny, read-only metadata query confirms permission even with zero invoices.
+      const to = new Date();
+      const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
+      await reader.list(accessToken, "Subject1", from.toISOString(), to.toISOString(), 0, 10);
+      await withActiveCompany(revision, async () => {});
       setVerified(true);
-    } catch {
-      setError(
-        "KSeF nie potwierdził połączenia. Sprawdź token, uprawnienia oraz dostępność systemu.",
-      );
+    } catch (reason) {
+      const limit = findKsefRateLimit(reason);
+      setError(limit ? limit.message : reason instanceof KsefAuthError && reason.kind === "denied"
+        ? "KSeF odrzucił uwierzytelnienie. Sprawdź cały token i NIP firmy."
+        : reason instanceof Error && /HTTP 403/.test(reason.message)
+          ? "Brak dostępu do faktur. Wygeneruj token z uprawnieniem do przeglądania faktur."
+          : "Nie można potwierdzić dostępu do faktur. Sprawdź token i dostępność KSeF, a następnie spróbuj ponownie.");
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function openPortal() {
+    try {
+      await Linking.openURL("https://ap.ksef.mf.gov.pl/");
+    } catch {
+      setError("Nie udało się otworzyć KSeF. Otwórz ap.ksef.mf.gov.pl w przeglądarce.");
+    }
+  }
+
+  async function copyGuideValue(value: string) {
+    try {
+      await Clipboard.setStringAsync(value);
+    } catch {
+      setError("Nie udało się skopiować tekstu. Możesz wpisać go ręcznie.");
     }
   }
 
@@ -138,11 +171,45 @@ export function KsefSetup({
     <View style={styles.container}>
       <Text style={styles.title}>Dostęp do KSeF</Text>
       <Text style={styles.help}>
-        Utwórz token z uprawnieniem{" "}
-        <Text style={styles.strong}>InvoiceRead</Text> dla NIP {nip} w
-        oficjalnym systemie KSeF. Nie nadaj aplikacji uprawnień do wystawiania
-        faktur.
+        Połącz KSeF, aby pobierać faktury i obliczać podatki. Wystarczy dostęp do odczytu.
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: guideOpen }}
+        onPress={() => setGuideOpen(value => !value)}
+        style={styles.guideCard}
+      >
+        <Text style={styles.strong}>Nie mam tokena KSeF {guideOpen ? "−" : "+"}</Text>
+        <Text style={styles.help}>Pomożemy Ci go wygenerować.</Text>
+      </Pressable>
+      {guideOpen ? (
+        <View style={styles.guideCard}>
+          <Text style={styles.strong}>1. Zaloguj się w oficjalnym KSeF</Text>
+          <Text style={styles.help}>Użyj np. Profilu Zaufanego. Logowanie odbywa się poza Ryczałt IT.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void openPortal()} style={styles.button}>
+            <Text style={styles.buttonText}>Otwórz KSeF ↗</Text>
+          </Pressable>
+          <Text style={styles.strong}>2. Wybierz kontekst swojej firmy</Text>
+          <Text style={styles.help}>NIP: {nip}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void copyGuideValue(nip)} style={styles.buttonAlt}>
+            <Text style={styles.continueText}>Kopiuj NIP</Text>
+          </Pressable>
+          <Text style={styles.strong}>3. Utwórz token</Text>
+          <Text style={styles.help}>W menu Tokeny wybierz generowanie tokena. Proponowana nazwa: Ryczałt IT.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void copyGuideValue("Ryczałt IT")} style={styles.buttonAlt}>
+            <Text style={styles.continueText}>Kopiuj nazwę tokena</Text>
+          </Pressable>
+          <Text style={styles.strong}>4. Wybierz tylko przeglądanie faktur (InvoiceRead)</Text>
+          <Text style={styles.help}>Nie zaznaczaj wystawiania faktur ani zarządzania uprawnieniami.</Text>
+          <Text style={styles.strong}>5. Wygeneruj i skopiuj token</Text>
+          <Text style={styles.help}>Token jest wyświetlany tylko raz. Nie udostępniaj go innym osobom.</Text>
+          <Text style={styles.strong}>6. Wróć do Ryczałt IT</Text>
+          <Text style={styles.help}>Wklej token poniżej, zapisz go i sprawdź połączenie.</Text>
+          <Pressable accessibilityRole="button" onPress={() => setGuideOpen(false)} style={styles.buttonAlt}>
+            <Text style={styles.continueText}>Mam token — zamknij instrukcję</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
@@ -175,8 +242,7 @@ export function KsefSetup({
           </Pressable>
           {verified ? (
             <Text style={styles.ok}>
-              Uwierzytelnienie KSeF zakończone pomyślnie w tej sesji.
-              Uprawnienia odczytu faktur nie zostały jeszcze sprawdzone.
+              Połączenie z KSeF i dostęp do odczytu faktur potwierdzone.
             </Text>
           ) : null}
           <Pressable
@@ -204,15 +270,15 @@ export function KsefSetup({
             value={token}
             onChangeText={setToken}
             placeholder="Wklej token KSeF"
-            editable={!saving}
+            editable={!saving && !verifying && !completing}
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: saving || !token.trim() }}
-            disabled={saving || !token.trim()}
+            accessibilityState={{ disabled: saving || verifying || completing || !token.trim() }}
+            disabled={saving || verifying || completing || !token.trim()}
             style={[
               styles.button,
-              (saving || !token.trim()) && styles.disabled,
+              (saving || verifying || completing || !token.trim()) && styles.disabled,
             ]}
             onPress={() => void save()}
           >
@@ -253,6 +319,7 @@ export function KsefSetup({
 
 const styles = StyleSheet.create({
   container: { gap: 12, paddingTop: 12 },
+  guideCard: { gap: 10, padding: 16, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border },
   statusCard:{gap:6,padding:16,backgroundColor:c.successSoft,borderRadius:16},
   title: { fontSize: 20, fontWeight: "700", color: c.text },
   help: { color: c.secondary, lineHeight: 21 },
