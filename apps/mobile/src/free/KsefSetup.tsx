@@ -23,9 +23,11 @@ import { loadCompany } from "./localCompany";
 export function KsefSetup({
   nip,
   onContinue,
+  completing = false,
 }: {
   nip: string;
-  onContinue?: (hasToken: boolean) => void;
+  onContinue?: (verified: boolean) => void;
+  completing?: boolean;
 }) {
   const [token, setToken] = useState("");
   const [metadata, setMetadata] = useState<KsefCredentialMetadata | null>(null);
@@ -223,17 +225,27 @@ export function KsefSetup({
         przechowywany w bezpiecznej pamięci urządzenia.
       </Text>
       {onContinue ? (
-        <Pressable
-          accessibilityRole="button"
-          disabled={loading || saving || verifying}
-          accessibilityState={{ disabled: loading || saving || verifying }}
-          onPress={() => onContinue(Boolean(metadata))}
-          style={[styles.buttonAlt, styles.continue]}
-        >
-          <Text style={styles.continueText}>
-            {metadata ? "Kontynuuj" : "Pomiń na razie"}
-          </Text>
-        </Pressable>
+        <>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!verified || loading || saving || verifying || completing}
+            accessibilityState={{ disabled: !verified || loading || saving || verifying || completing }}
+            onPress={() => onContinue(true)}
+            style={[styles.button, (!verified || loading || saving || verifying || completing) && styles.disabled]}
+          >
+            <Text style={styles.buttonText}>Zakończ konfigurację i pobierz faktury</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            disabled={loading || saving || verifying || completing}
+            accessibilityState={{ disabled: loading || saving || verifying || completing }}
+            onPress={() => onContinue(false)}
+            style={[styles.buttonAlt, styles.continue]}
+          >
+            <Text style={styles.continueText}>Pomiń KSeF i przejdź do pulpitu</Text>
+          </Pressable>
+          <Text style={styles.help}>Połączenie możesz skonfigurować później w Ustawieniach. Zapisany token pozostanie na urządzeniu.</Text>
+        </>
       ) : null}
     </View>
   );
