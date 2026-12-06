@@ -40,8 +40,11 @@ export async function lookupCompanyByNip(
 ): Promise<VatCompany> {
   const nip = input.replace(/[\s-]/g, "");
   if (!validNip(nip)) throw new Error("Nieprawidłowy NIP.");
-  // Use a local calendar date, as required by the MF VAT register.
-  const date = [at.getFullYear(), String(at.getMonth() + 1).padStart(2, "0"), String(at.getDate()).padStart(2, "0")].join("-");
+  // The registry operates on Polish calendar dates, regardless of device timezone.
+  if (!Number.isFinite(at.getTime())) throw new Error("Nieprawidłowa data zapytania do rejestru VAT.");
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  const date = `${part("year")}-${part("month")}-${part("day")}`;
   const url = `https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/${nip}?date=${date}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
@@ -53,7 +56,16 @@ export async function lookupCompanyByNip(
   } finally {
     clearTimeout(timeout);
   }
-  if (!response.ok) throw new Error(`Rejestr VAT jest niedostępny (HTTP ${response.status}).`);
+  if (!response.ok) {
+    // Display only a validated official error identifier, never arbitrary response text or personal data.
+    const body: unknown = await response.json().catch(() => null);
+    const rawCode = body && typeof body === "object" && "code" in body ? body.code : null;
+    const code = typeof rawCode === "string" && /^WL-\d{3}$/.test(rawCode) ? `, ${rawCode}` : "";
+    const status = `HTTP ${response.status}${code}`;
+    if (response.status === 400) throw new Error(`Rejestr VAT odrzucił zapytanie (${status}, data: ${date}). Sprawdź datę urządzenia lub spróbuj ponownie później.`);
+    if (response.status === 429) throw new Error(`Limit zapytań rejestru VAT (${status}). Spróbuj ponownie później.`);
+    throw new Error(`Rejestr VAT jest niedostępny (${status}).`);
+  }
   let payload: VatRegistryResponse;
   try {
     payload = await response.json() as VatRegistryResponse;
