@@ -216,7 +216,7 @@ export function LocalAccountingOverview({
     return () => {
       live = false;
     };
-  }, [nip, settingsRevision]);
+  }, [nip, settingsRevision, factsRevision]);
 
   const backFromInvoice = useEffectEvent(returnFromInvoice);
   useEffect(() => {
@@ -337,7 +337,7 @@ export function LocalAccountingOverview({
           setInvoiceReviews(
             Object.assign({}, ...rows.map((row) => row.reviews)),
           );
-          setFactsMonth(month);
+          setFactsMonth(latestMonth);
         }
       })
       .catch(() => {
@@ -346,7 +346,7 @@ export function LocalAccountingOverview({
     return () => {
       live = false;
     };
-  }, [nip, month, latestMonth, factsRevision]);
+  }, [nip, latestMonth, factsRevision, settingsRevision]);
   useEffect(() => {
     let live = true;
     void readIncompleteKsefInvoices(nip, month)
@@ -471,31 +471,37 @@ export function LocalAccountingOverview({
       dateStyle: "medium",
       timeStyle: "short",
     });
-  const calculate = (source: InvoiceLedger) => estimateCompleteTaxes(
-    source, taxSettings, month, factsHistory, invoiceReviews, supplierVatRules, correctionLinks,
-  );
-  const estimate: CompleteTaxEstimate = manualRows!==null && factsMonth === month && settingsLoaded && !settingsError
-      ? calculate(combinedLedger) : {
-          missing: [
-            manualError ? "Nie można odczytać faktur spoza KSeF." : factsError
-              ? "Nie można odczytać danych podatkowych miesiąca."
-              : "Wczytywanie danych księgowych miesiąca",
-          ],
-        };
+  // One calculation snapshot for all accounting surfaces. Selecting a month or
+  // switching tabs must not reload facts or change the calculation inputs.
+  const accountingReady = loadedNip === nip && manualRows !== null &&
+    factsMonth === latestMonth && settingsLoaded && !settingsError;
+  const estimatesByMonth = useMemo(() => {
+    if (!accountingReady) return null;
+    return Object.fromEntries(monthsSince2026(latestMonth).map(m => [
+      m, estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks),
+    ]));
+  }, [accountingReady,latestMonth,combinedLedger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  const estimate: CompleteTaxEstimate = estimatesByMonth?.[month] ?? {
+    missing: [
+      manualError ? "Nie można odczytać faktur spoza KSeF." : factsError
+        ? "Nie można odczytać danych podatkowych miesiąca."
+        : "Wczytywanie danych księgowych miesiąca",
+    ],
+  };
   const liability = paymentLiability(estimate);
   const annual=useMemo(()=>{
-    if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
+    if(mode!=="home"||!annualView||!estimatesByMonth)return null;
     return annualEarnings(monthsSince2026(latestMonth).filter(m=>m.slice(0,4)===month.slice(0,4)).map(m=>({
       summary:summarizeKsefMonth(combinedLedger,m,correctionLinks,invoiceReviews),covered:Boolean(ledger.synchronizedMonths?.[m]),
-      tax:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)
+      tax:estimatesByMonth[m]!
     })));
-  },[mode,annualView,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,ledger.synchronizedMonths,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  },[mode,annualView,estimatesByMonth,month,latestMonth,combinedLedger,ledger.synchronizedMonths,invoiceReviews,correctionLinks]);
   const nextPayments=useMemo(()=>{
-    if(mode!=="home"||!paymentHistory||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
+    if(mode!=="home"||!paymentHistory||!estimatesByMonth)return null;
     const periods=monthsSince2026(latestMonth).map(m=>({month:m,marks:paymentHistory[m]?.marks ?? {},
-      estimate:estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks)}));
+      estimate:estimatesByMonth[m]!}));
     return upcomingPayments(periods,latestMonth,new Date());
-  },[mode,paymentHistory,factsMonth,month,settingsLoaded,settingsError,latestMonth,combinedLedger,manualRows,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
+  },[mode,paymentHistory,estimatesByMonth,latestMonth]);
   const monthly = projection.invoices.filter((invoice) =>
     invoiceDisplayMonth(invoice) === month,
   );
