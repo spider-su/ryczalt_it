@@ -12,3 +12,8 @@ describe("annual statistics",()=>{
  expect(r).toMatchObject({completeCount:0,revenueCount:1,revenue:10000n,average:null});
  });
 });
+
+it("excludes purchases from annual take-home while reporting them separately",()=>{
+ const r=annualEarnings([{...period,summary:{...period.summary,receivedGrossPlnMinor:"2000"}}]);
+ expect(r).toMatchObject({remaining:8800n,average:8800n,costs:2000n});
+});
