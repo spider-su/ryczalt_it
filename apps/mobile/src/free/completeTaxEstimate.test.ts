@@ -1,7 +1,7 @@
 import { describe,expect,it,vi } from "vitest";
 vi.mock("expo-file-system/legacy",()=>({documentDirectory:"file:///test/"}));
 vi.mock("react-native",()=>({Platform:{OS:"android"}}));
-import { estimateCompleteTaxes } from "./completeTaxEstimate";
+import { estimateCompleteTaxes, paymentLiability } from "./completeTaxEstimate";
 import type { InvoiceLedger,KsefInvoice } from "./invoiceLedger";
 import type { TaxSettings } from "./taxSettings";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
@@ -268,5 +268,19 @@ describe("standalone prior-year ZUS estimate", () => {
       const actual = estimateCompleteTaxes(ledger,[settings],"2026-02",facts);
       expect(actual).toMatchObject({zusPayableMinor:"149504",breakdown:{healthPaidMinor:"0",healthDeductionMinor:"0"}});
     } finally { vi.useRealTimers(); }
+  });
+});
+
+ describe("payment recording eligibility", () => {
+  const complete = {missing: [], pitPayablePln: "100", vatPayablePln: "200", zusPayableMinor: "30000"};
+  it("allows explicit recording with historical provisional warnings", () => {
+    expect(paymentLiability({...complete, provisional: ["Historical correction review"]})).toEqual({pit:"10000",vat:"20000",zus:"30000"});
+  });
+  it("does not allow missing inputs or partial amounts", () => {
+    expect(paymentLiability({...complete, missing:["Missing coverage"]})).toBeUndefined();
+    expect(paymentLiability({...complete, pitPayablePln:undefined})).toBeUndefined();
+  });
+  it("allows zero liabilities and historical assumptions", () => {
+    expect(paymentLiability({missing:[], assumptions:["Historical estimate"], pitPayablePln:"0",vatPayablePln:"0",zusPayableMinor:"0"})).toEqual({pit:"0",vat:"0",zus:"0"});
   });
 });
