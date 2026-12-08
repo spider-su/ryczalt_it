@@ -55,7 +55,7 @@ import { useNetworkState } from "expo-network";
 import { sourceReview } from "./ksefTaxEntries";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
 import { describePayment, loadPaymentRecords, type ObligationKey } from "./monthlyPaymentStatus";
-import { upcomingPayments } from "./upcomingPayments";
+import { upcomingPayments, upcomingPaymentMonths } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
 import { freeUi as ui } from "./freeUi";
 import { FreeListRow } from "./FreeListRow";
@@ -619,16 +619,25 @@ export function LocalAccountingOverview({
     setPanel("obligation");
   }
 
-  function paymentRow(item: NonNullable<typeof nextPayments>[number]) {
-    const date = item.due.toLocaleDateString("pl-PL");
-    const amount = item.amountMinor === null ? "Kwota do ustalenia" : money(item.amountMinor, "zł");
+  const paymentMonths = nextPayments === null ? null : upcomingPaymentMonths(nextPayments);
+  function paymentCard(targetMonth: string) {
+    const value = estimatesByMonth?.[targetMonth];
+    if (!value) return null;
     return (
-      <FreeListRow
-        key={item.month + item.key}
-        icon="calendar-outline"
-        title={`${obligationLabels[item.key]} · ${item.month}`}
-        subtitle={`${item.overdue ? "Termin minął" : "Termin"}: ${date} · ${amount}${item.amountMinor === null ? "" : item.provisional ? " · Wstępny szacunek" : " · Szacunek"}`}
-        onPress={() => openObligation(item.key, item.month)}
+      <MonthPaymentStatus
+        key={`${nip}:${targetMonth}:upcoming`}
+        nip={nip}
+        month={targetMonth}
+        heading={`Płatności · ${formatMonth(targetMonth)}`}
+        liability={paymentLiability(value)}
+        estimates={{
+          pit: value.pitPayablePln === undefined ? undefined : (BigInt(value.pitPayablePln) * 100n).toString(),
+          vat: value.vatPayablePln === undefined ? undefined : (BigInt(value.vatPayablePln) * 100n).toString(),
+          zus: value.zusPayableMinor,
+        }}
+        warnings={[...(value.provisional ?? []), ...(value.assumptions ?? [])]}
+        missing={value.missing}
+        onChanged={() => setPaymentRevision(v => v + 1)}
       />
     );
   }
@@ -732,7 +741,7 @@ export function LocalAccountingOverview({
             <Text style={styles.muted}>Niepotwierdzone terminy i szacunki na najbliższe 30 dni.</Text>
             {nextPayments === null ? <Text style={styles.muted}>Brak dostępnych danych płatności.</Text>
               : nextPayments.length === 0 ? <Text style={styles.muted}>Brak terminów na podstawie zapisanych danych.</Text>
-              : nextPayments.map(paymentRow)}
+              : paymentMonths?.map(paymentCard)}
             <View style={styles.card}>
               <Text style={styles.title}>Wystaw faktury sprzedaży</Text>
               <Text style={styles.muted}>Koniec miesiąca · {new Date(Number(latestMonth.slice(0,4)), Number(latestMonth.slice(5)), 0).toLocaleDateString("pl-PL")}</Text>
@@ -893,7 +902,7 @@ export function LocalAccountingOverview({
 <View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Przychód netto</Text><Text style={styles.amount}>{summary.issuedNetPlnMinor===null?"—":money(summary.issuedNetPlnMinor,"zł")}</Text></View>
 <View style={[styles.card,styles.rowText]}><Text style={styles.muted}>Podatki i ZUS</Text><Text style={styles.amount}>{total}</Text></View>
 </View>:null}
-{nextPayments?.length ? <View style={styles.card}><Text style={styles.title}>Najbliższe płatności</Text>{nextPayments.slice(0,3).map(paymentRow)}<Button label="Wszystkie terminy" onPress={()=>setPanel("reminders")}/></View>:null}
+{paymentMonths?.length ? <><Text style={styles.title}>Najbliższe płatności</Text>{paymentMonths.slice(0,1).map(paymentCard)}<Button label="Wszystkie terminy" onPress={()=>setPanel("reminders")}/></>:null}
                         {syncRow}
                     {manualError?<Text style={styles.error}>Nie można odczytać faktur spoza KSeF.</Text>:null}
                         <FreeListRow icon="documents-outline" title="Faktury w tym miesiącu"
