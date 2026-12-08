@@ -37,7 +37,7 @@ import {
   type TaxSettings,
 } from "./taxSettings";
 import {
-  estimateCompleteTaxes,
+  estimateTaxHistory,
   paymentLiability,
   monthsSince2026,
   type CompleteTaxEstimate,
@@ -477,9 +477,7 @@ export function LocalAccountingOverview({
     factsMonth === latestMonth && settingsLoaded && !settingsError;
   const estimatesByMonth = useMemo(() => {
     if (!accountingReady) return null;
-    return Object.fromEntries(monthsSince2026(latestMonth).map(m => [
-      m, estimateCompleteTaxes(combinedLedger,taxSettings,m,factsHistory,invoiceReviews,supplierVatRules,correctionLinks),
-    ]));
+    return estimateTaxHistory(combinedLedger,taxSettings,latestMonth,factsHistory,invoiceReviews,supplierVatRules,correctionLinks);
   }, [accountingReady,latestMonth,combinedLedger,taxSettings,factsHistory,invoiceReviews,supplierVatRules,correctionLinks]);
   const estimate: CompleteTaxEstimate = estimatesByMonth?.[month] ?? {
     missing: [
