@@ -1,10 +1,11 @@
 import { describe,expect,it,vi } from "vitest";
 vi.mock("expo-file-system/legacy",()=>({documentDirectory:"file:///test/"}));
 vi.mock("react-native",()=>({Platform:{OS:"android"}}));
-import { estimateCompleteTaxes, paymentLiability } from "./completeTaxEstimate";
+import { estimateCompleteTaxes, paymentLiability, estimateTaxHistory } from "./completeTaxEstimate";
 import type { InvoiceLedger,KsefInvoice } from "./invoiceLedger";
 import type { TaxSettings } from "./taxSettings";
 import type { InvoiceReview } from "./monthlyInvoiceReview";
+import { upcomingPayments } from "./upcomingPayments";
 import { paymentDifferences } from "./monthlyPaymentStatus";
 const nip="8133703437";
 const cfg:TaxSettings={effectiveFrom:"2026-01",ryczaltRate:"12",vatPayer:true,settlement:"monthly",
@@ -283,4 +284,13 @@ describe("standalone prior-year ZUS estimate", () => {
   it("allows zero liabilities and historical assumptions", () => {
     expect(paymentLiability({missing:[], assumptions:["Historical estimate"], pitPayablePln:"0",vatPayablePln:"0",zusPayableMinor:"0"})).toEqual({pit:"0",vat:"0",zus:"0"});
   });
+});
+
+it("uses identical historical PIT amounts in tax details and upcoming payments", () => {
+ const history = estimateTaxHistory(ledger,[cfg],"2026-02",facts,reviews);
+ const february = history["2026-02"]!;
+ const liability = paymentLiability(february)!;
+ const reminders = upcomingPayments([{month:"2026-02",estimate:february,marks:{}}],"2026-02",new Date(2026,3,1));
+ expect(reminders.find(row=>row.key==="pit")?.amountMinor).toBe(liability.pit);
+ expect(february).toEqual(estimateCompleteTaxes(ledger,[cfg],"2026-02",facts,reviews));
 });
