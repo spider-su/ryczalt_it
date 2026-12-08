@@ -76,3 +76,8 @@ export function upcomingPayments(
     (a, b) => a.due.getTime() - b.due.getTime() || a.key.localeCompare(b.key),
   );
 }
+
+/** Keep earliest-due ordering, but show one action per settlement month. */
+export function upcomingPaymentMonths(rows: readonly UpcomingPayment[]): string[] {
+  return [...new Set(rows.map(row => row.month))];
+}
