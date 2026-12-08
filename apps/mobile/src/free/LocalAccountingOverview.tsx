@@ -881,7 +881,7 @@ export function LocalAccountingOverview({
                           </Text>
                           <Text style={styles.muted}>
                             {earnings
-                              ? "Po zakupach, podatkach i składkach."
+                              ? "Po podatkach i składkach, przed wydatkami firmowymi."
                               : !syncedAt
                                 ? "Najpierw zakończ import faktur za ten miesiąc."
                                 : estimate.missing[0] ?? "Sprawdź dane rozliczenia za ten miesiąc."}
@@ -913,7 +913,7 @@ export function LocalAccountingOverview({
                             <Button label={showIncomeBreakdown ? "Ukryj składniki szacunku" : "Jak wyliczamy kwotę na rękę?"}
                               onPress={() => setShowIncomeBreakdown(value => !value)} />
                             {showIncomeBreakdown ? <View style={styles.card}>
-                              {([["Sprzedaż brutto", earnings.sales], ["Zakupy brutto", earnings.costs], ["VAT", earnings.vat], ["Ryczałt", earnings.pit], ["ZUS", earnings.zus]] as const).map(([label, amount]) => (
+                              {([["Sprzedaż brutto", earnings.sales], ["VAT", earnings.vat], ["Ryczałt", earnings.pit], ["ZUS", earnings.zus]] as const).map(([label, amount]) => (
                                 <View key={label} style={styles.taxRow}>
                                   <Text style={[styles.rowText, styles.muted]}>{label}</Text><Text style={styles.amount}>{money(amount.toString(), "zł")}</Text>
                                 </View>
