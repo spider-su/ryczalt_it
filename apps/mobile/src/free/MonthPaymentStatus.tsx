@@ -22,6 +22,7 @@ export const obligationLabels = { pit: "Ryczałt", vat: "VAT", zus: "ZUS" };
 type Props = {
   nip: string;
   month: string;
+  heading?: string;
   liability?: MonthLiability;
   estimates?: Partial<Record<ObligationKey, string>>;
   obligation?: ObligationKey;
@@ -34,6 +35,7 @@ type Props = {
 export function MonthPaymentStatus({
   nip,
   month,
+  heading,
   liability,
   estimates,
   obligation,
@@ -137,7 +139,7 @@ export function MonthPaymentStatus({
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
-        {obligation ? "Wyliczenie i płatność" : "Oznaczenia płatności"}
+        {heading ?? (obligation ? "Wyliczenie i płatność" : "Oznaczenia płatności")}
       </Text>
       {marks === null && !error ? (
         <Text style={styles.status}>Wczytywanie płatności…</Text>
@@ -158,7 +160,7 @@ export function MonthPaymentStatus({
             <View key={key} style={styles.paymentRow}>
               <Text style={styles.title}>{obligationLabels[key]}</Text>
               <Text style={styles.status}>
-                Termin: {taxDeadline(month, key).toLocaleDateString("pl-PL")}
+                {taxDeadline(month, key) < new Date(new Date().setHours(0, 0, 0, 0)) && recorded !== amount ? "Termin minął" : "Termin"}: {taxDeadline(month, key).toLocaleDateString("pl-PL")}
               </Text>
               <Text style={styles.status}>
                 {estimate === undefined
