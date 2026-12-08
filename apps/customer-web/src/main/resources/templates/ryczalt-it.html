@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<title>Kalkulator B2B vs UoP 2026 dla IT – ryczałt 12% | Ryczałt IT</title>
+<title>Kalkulator B2B vs UoP 2026–2027 dla IT – ryczałt 12% | Ryczałt IT</title>
 <meta name="description" content="Porównaj roczne i miesięczne zarobki na B2B (ryczałt 12%) i umowie o pracę. Uwzględnij urlop, koszty, ZUS i budżet pracodawcy. Bez rejestracji.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" th:if="${!canonicalUrl.isBlank()}" th:href="${canonicalUrl}">
-<meta property="og:title" content="B2B czy UoP? Kalkulator dla IT 2026">
+<meta property="og:title" content="B2B czy UoP? Kalkulator dla IT 2026–2027">
 <meta property="og:description" content="Policz prognozę zarobków i poznaj mobilnego asystenta faktur KSeF.">
 <meta property="og:type" content="website"><meta property="og:locale" content="pl_PL">
 <link rel="stylesheet" th:href="@{/css/rental-landing.css}"><link rel="stylesheet" th:href="@{/css/it-calculator.css}">
@@ -17,21 +17,31 @@
 <body class="rental-landing ryczalt-it-landing">
 <header class="landing-header"><a class="brand" href="/ryczalt-it"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a><nav><a href="#aplikacja">Aplikacja</a> · <a href="/login">Logowanie</a></nav></header>
 <main>
-<section class="section-wrap it-intro"><p class="eyebrow">Kalkulator wynagrodzeń IT · 2026</p><h1>B2B czy umowa o pracę?</h1><p class="lead">Policz, ile zostanie Ci na rękę na ryczałcie 12% i umowie o pracę. Porównaj oferty w skali roku, z uwzględnieniem urlopu i kosztów.</p><p>Bezpłatnie · Bez rejestracji · Obliczenia w przeglądarce</p></section>
+<section class="section-wrap it-intro"><p class="eyebrow">Kalkulator wynagrodzeń IT · 2026–2027</p><h1>B2B czy umowa o pracę?</h1><p class="lead">Policz, ile zostanie Ci na rękę na ryczałcie 12% i umowie o pracę. Porównaj oferty w skali roku, z uwzględnieniem urlopu i kosztów.</p><p>Bezpłatnie · Bez rejestracji · Obliczenia w przeglądarce</p></section>
 <section class="section-wrap it-layout" aria-label="Kalkulator B2B i UoP">
 <form id="it-form" class="info-card it-fields">
 <h2>Twoje warunki</h2>
+<label>Rok<select name="year"><option value="2026">2026</option><option value="2027">2027 — prognoza</option></select></label>
+<label>Stawka ryczałtu<select name="taxRate"><option value="8.5">8,5%</option><option value="12" selected>12% — typowe IT</option><option value="15">15%</option><option value="17">17%</option></select></label>
+<label>Waluta stawki B2B<select name="currency"><option>PLN</option><option>EUR</option><option>USD</option></select></label>
+<label>Kurs PLN za jednostkę waluty (założenie)<input name="fx" inputmode="decimal" value="1"></label>
+<label>Umowa miesięczna<select name="monthlyModel"><option value="fixed">Stała kwota, urlop wg dni miesiąca</option><option value="daily">Ekwiwalent stawki dziennej w skali roku</option></select></label>
 <input type="hidden" name="unit" value="month"><input type="hidden" name="rate" value="25000">
-<fieldset class="it-rate-fields"><legend>Stawka B2B netto (zł)</legend><div class="it-rate-grid">
+<fieldset class="it-rate-fields"><legend>Stawka B2B netto (wybrana waluta)</legend><div class="it-rate-grid">
 <label>Za godzinę<input data-rate-unit="hour" inputmode="decimal" value="148,22" aria-label="Stawka B2B netto za godzinę"></label>
 <label>Za dzień<input data-rate-unit="day" inputmode="decimal" value="1185,77" aria-label="Stawka B2B netto za dzień"></label>
 <label>Za miesiąc bez urlopu<input data-rate-unit="month" inputmode="decimal" value="25000" aria-label="Stawka B2B netto za miesiąc bez urlopu"></label>
 </div><small>Wpisz stawkę w dowolnym polu, a pozostałe przeliczą się według rocznej liczby dni roboczych i godzin dziennie. Miesięczny ekwiwalent zakłada miesiąc bez urlopu.</small></fieldset>
 <label>UoP brutto / miesiąc (zł)<input name="salary" inputmode="decimal" value="25000"></label>
 <label class="it-check"><input type="checkbox" name="equal"> Porównaj przy identycznym rocznym budżecie firmy (zastępuje stawkę B2B)</label>
-<label>Koszty miesięczne po odliczeniu VAT (zł)<input name="cost" inputmode="decimal" value="150"></label>
-<details open><summary>Urlop i ZUS</summary>
-<label>Kalendarz B2B 2026<select name="calendar"><option value="holidays">Pon.–pt. bez polskich świąt</option><option value="weekdays">Pon.–pt. ze świętami</option><option value="custom">Własna liczba dni rocznie</option></select></label><label>Dni robocze przed urlopem / rok<input name="days" type="number" min="1" max="366" value="253"></label>
+<label>Koszty miesięczne netto (PLN)<input name="cost" inputmode="decimal" value="150"></label>
+<details><summary>VAT i prognoza podwyżki</summary>
+<label>VAT sprzedaży<select name="vatRate"><option>23</option><option>8</option><option>5</option><option>0</option></select></label>
+<label>VAT kosztów<select name="costVat"><option>23</option><option>8</option><option>5</option><option>0</option></select></label>
+<label>Odliczenie VAT kosztów<select name="vatDeduction"><option>100</option><option>50</option><option>0</option></select></label>
+<label>Podwyżka stawki (%)<input name="raise" inputmode="decimal" value="0"></label>
+</details><details open><summary>Urlop i ZUS</summary>
+<label>Kalendarz B2B<select name="calendar"><option value="holidays">Pon.–pt. bez polskich świąt</option><option value="weekdays">Pon.–pt. ze świętami</option><option value="employment">Wymiar UoP (z rekompensatą świąt w sobotę)</option><option value="custom">Własna liczba dni rocznie</option></select></label><label>Dni robocze przed urlopem / rok<input name="days" type="number" min="1" max="366" value="253"></label>
 <label>Niepłatne dni wolne B2B<input name="leave" type="number" min="0" value="20"></label>
 <label>Rozłożenie urlopu<select name="leaveAllocation"><option value="proportional">Proporcjonalnie przez rok</option><option value="monthly">Ustaw liczbę dni w każdym miesiącu</option></select></label>
 <div id="it-leave-monthly" class="it-leave-monthly" hidden role="group" aria-labelledby="it-leave-title">
@@ -39,23 +49,31 @@
 <label>Styczeń<input data-month-leave type="number" min="0" value="" aria-label="Urlop w styczniu"></label><label>Luty<input data-month-leave type="number" min="0" value="" aria-label="Urlop w lutym"></label><label>Marzec<input data-month-leave type="number" min="0" value="" aria-label="Urlop w marcu"></label><label>Kwiecień<input data-month-leave type="number" min="0" value="" aria-label="Urlop w kwietniu"></label><label>Maj<input data-month-leave type="number" min="0" value="" aria-label="Urlop w maju"></label><label>Czerwiec<input data-month-leave type="number" min="0" value="" aria-label="Urlop w czerwcu"></label><label>Lipiec<input data-month-leave type="number" min="0" value="" aria-label="Urlop w lipcu"></label><label>Sierpień<input data-month-leave type="number" min="0" value="" aria-label="Urlop w sierpniu"></label><label>Wrzesień<input data-month-leave type="number" min="0" value="" aria-label="Urlop we wrześniu"></label><label>Październik<input data-month-leave type="number" min="0" value="" aria-label="Urlop w październiku"></label><label>Listopad<input data-month-leave type="number" min="0" value="" aria-label="Urlop w listopadzie"></label><label>Grudzień<input data-month-leave type="number" min="0" value="" aria-label="Urlop w grudniu"></label>
 <small>Suma dni w miesiącach musi być równa rocznemu wymiarowi urlopu.</small></div>
 <label>Godziny dziennie (stawka godzinowa)<input name="hours" type="number" min="1" max="24" value="8"></label>
-<label>Ubezpieczenie JDG<select name="insurance"><option value="standard">Pełny ZUS</option><option value="employment">Inna UoP spełniająca warunki (tylko zdrowotna)</option></select></label>
+<label>Ubezpieczenie JDG<select name="insurance"><option value="standard">Pełny ZUS</option><option value="preferential">Preferencyjny ZUS (pełny rok)</option><option value="start">Ulga na start (styczeń–czerwiec), potem preferencyjny</option><option value="employment">Inna UoP spełniająca warunki (tylko zdrowotna)</option></select></label>
 <label class="it-check"><input type="checkbox" name="sickness"> Dobrowolne chorobowe JDG</label>
-<label>Przychód poprzedniego roku po składkach społecznych (opcjonalnie)<input name="prior" inputmode="decimal" placeholder="Szacunek wg bieżącego roku"></label>
+<label>Przychód poprzedniego roku po składkach społecznych (tylko przy spełnieniu warunków metody uproszczonej)<input name="prior" inputmode="decimal" placeholder="Bieżący próg narastająco"></label>
 <label class="it-check"><input type="checkbox" name="commute"> Podwyższone koszty uzyskania przychodu UoP</label>
+<label class="it-check"><input type="checkbox" name="pit2" checked> PIT-2: 300 zł miesięcznie w UoP</label>
+</details><details><summary>Przepływy: płatności w styczniu i rozliczenie zdrowotnej</summary>
+<p>Wprowadź zobowiązania za grudzień poprzedniego roku płatne w styczniu i dopłatę zdrowotnej płatną w maju. Domyślnie 0 (brak zobowiązań z poprzedniego roku).</p>
+<label>Składki społeczne w styczniu<input name="openingSocial" value="0" inputmode="decimal"></label>
+<label>Fundusz Pracy w styczniu<input name="openingFund" value="0" inputmode="decimal"></label>
+<label>Zdrowotna w styczniu<input name="openingHealth" value="0" inputmode="decimal"></label>
+<label>PIT w styczniu<input name="openingPit" value="0" inputmode="decimal"></label>
+<label>Dopłata zdrowotnej w maju<input name="priorSettlement" value="0" inputmode="decimal"></label>
 </details><button type="button" class="button button-outline" id="it-share">Udostępnij scenariusz</button>
 <p id="it-share-status" role="status"></p><p>Link zawiera Twoje kwoty w odczytywalnej postaci. Udostępniaj tylko świadomie.</p>
 </form>
 <div class="info-card it-results" aria-live="polite"><h2>Porównanie zarobków</h2><p id="it-error" role="alert" hidden>Sprawdź dane wejściowe lub popraw link scenariusza.</p>
-<div id="it-values"><div class="it-result-grid"><article><h3>B2B · Ryczałt 12%</h3><strong id="it-b2b-month">—</strong><small>średnio / miesiąc</small><p id="it-b2b-year">—</p></article><article><h3>Umowa o pracę</h3><strong id="it-uop-month">—</strong><small>średnio / miesiąc</small><p id="it-uop-year">—</p></article></div>
+<div id="it-values"><div class="it-result-grid"><article><h3 id="it-tax-label">B2B · Ryczałt 12%</h3><strong id="it-b2b-month">—</strong><small>średnio / miesiąc</small><p id="it-b2b-year">—</p></article><article><h3>Umowa o pracę</h3><strong id="it-uop-month">—</strong><small>średnio / miesiąc</small><p id="it-uop-year">—</p></article></div>
 <p class="it-difference">Różnica roczna B2B − UoP: <strong id="it-difference">—</strong></p>
 <div class="it-bar-track"><div id="it-b2b-bar" class="it-bar b2b"></div></div><div class="it-bar-track"><div id="it-uop-bar" class="it-bar uop"></div></div>
 <div class="comparison-table-wrap" tabindex="0" role="region" aria-label="Roczne zestawienie B2B i UoP"><table><thead><tr><th>Rocznie</th><th>B2B</th><th>UoP</th></tr></thead><tbody id="it-breakdown"></tbody></table></div>
-<p id="it-health"></p></div>
-<p class="it-note">Szacunek ekonomiczny za pełny rok 2026. UoP: jedna umowa, bez ulg, PPK i autorskich kosztów, składka wypadkowa pracodawcy 1,67%. PIT roczny po rozliczeniu, nie miesięczna lista płac. B2B: pełny rok działalności, koszty nie obniżają ryczałtu, VAT odzyskiwalny pominięty. Od przychodu opodatkowanego ryczałtem odliczono 50% składek zdrowotnych zapłaconych w roku; składka zdrowotna zakłada pełny rok działalności i rozliczenie według końcowego progu. Dodatkowa UoP nie jest doliczana do zarobków. Uprawnienie do ryczałtu i sposób rozliczenia wymagają indywidualnej weryfikacji.</p>
+<p id="it-health"></p><p id="it-forecast"></p><p id="it-break-even"></p><p id="it-raise"></p><p id="it-cash"></p></div>
+<p class="it-note">Szacunek pełnego roku. UoP: jedna umowa, bez PPK i ulg, standardowa składka wypadkowa pracodawcy. B2B: ryczałt od przychodu, koszty nie obniżają PIT. Wynik ekonomiczny zakłada odliczenie połowy końcowej rocznej zdrowotnej; przepływy wykorzystują faktycznie zaplanowane płatności. Rozliczenie VAT uproszczone (jedna stawka sprzedaży i kosztów); przepływy netto bez finansowania VAT. Dodatkowa UoP nie jest doliczana. Kurs walut jest założeniem użytkownika, nie kursem podatkowym.</p>
 <noscript>Włącz JavaScript, aby korzystać z kalkulatora.</noscript></div>
 </section>
-<section class="section-wrap info-card it-results" id="it-month-section"><h2>Rozliczenie miesiąc po miesiącu · 2026</h2><p class="it-note">Urlop możesz rozłożyć proporcjonalnie albo ustawić osobno dla każdego miesiąca. Święta w sobotę nie zmniejszają dni B2B; ewentualne dodatkowe dni wolne uwzględnij jako urlop. PIT i zdrowotna to rozkład rocznego szacunku ekonomicznego, nie faktyczne terminy zaliczek ani listy płac.</p><div class="it-month-scroll" tabindex="0" role="region" aria-label="Miesięczne porównanie"><table><thead><tr><th>Miesiąc</th><th>Dni rob.</th><th>Urlop</th><th>Dni płatne</th><th>B2B przychód</th><th>B2B ZUS i zdrow.</th><th>B2B PIT</th><th>B2B netto</th><th>UoP PIT</th><th>UoP netto</th></tr></thead><tbody id="it-months"></tbody></table></div></section>
+<section class="section-wrap info-card it-results" id="it-month-section"><h2>Rozliczenie miesiąc po miesiącu</h2><p class="it-note">Urlop możesz rozłożyć proporcjonalnie albo ustawić osobno dla każdego miesiąca. Święta w sobotę nie zmniejszają dni B2B; ewentualne dodatkowe dni wolne uwzględnij jako urlop. Kolumny ekonomiczne B2B rozkładają roczne obciążenia; przepływy B2B zakładają przychód otrzymany w tym samym miesiącu i płatności PIT/ZUS w następnym. VAT pokazano osobno. UoP pokazuje szacowaną listę płac przed rozliczeniem rocznym.</p><div class="it-month-scroll" tabindex="0" role="region" aria-label="Miesięczne porównanie"><table><thead><tr><th>Miesiąc</th><th>Dni rob.</th><th>Urlop</th><th>Dni płatne</th><th>B2B przychód</th><th>B2B ZUS i zdrow.</th><th>B2B PIT</th><th>B2B netto</th><th>B2B zdrow. należna</th><th>B2B PIT należny</th><th>B2B VAT</th><th>B2B przepływ netto</th><th>UoP PIT</th><th>UoP netto</th></tr></thead><tbody id="it-months"></tbody></table></div><button type="button" class="button button-outline" id="it-export">Pobierz CSV</button></section>
 <section id="aplikacja" class="section-wrap section-block"><div class="section-heading"><p class="eyebrow">Ryczałt IT na Androida</p><h2>Policz prognozę. Potem kontroluj rzeczywiste zarobki.</h2><p>Mobilny asystent dla polskich JDG na ryczałcie 12% z miesięcznym VAT. Bez obowiązkowego konta na dodatkowym serwerze.</p></div>
 <div class="card-grid three"><article class="info-card"><h3>Faktury KSeF</h3><p>Sprzedaż, zakupy i korekty w jednym miejscu.</p></article><article class="info-card"><h3>PIT, VAT i ZUS</h3><p>Lokalne szacunki podatków i podpowiedzi do rozliczenia.</p></article><article class="info-card"><h3>Przypomnienia</h3><p>Terminy podatków i wystawienia faktur na koniec miesiąca.</p></article></div>
 <p>Dane księgowe są przechowywane na urządzeniu. Połączenie z KSeF jest potrzebne do pobrania faktur.</p>
@@ -66,6 +84,7 @@
 <details><summary>Czy B2B zawsze się opłaca?</summary><p>Nie. Porównaj także płatny urlop, ochronę pracowniczą, ryzyko kontraktu, świadczenia i koszty działalności.</p></details>
 <details><summary>Czy aplikacja zastępuje księgową?</summary><p>Nie. Pokazuje szacunki i podpowiedzi, nie składa deklaracji i nie gwarantuje prawidłowości indywidualnego rozliczenia.</p></details>
 <details><summary>Czy potrzebuję konta do kalkulatora?</summary><p>Nie. Kalkulator działa w przeglądarce. Nie wysyła kwot do serwera; udostępniony link zawiera dane scenariusza.</p></details>
-</div><p>Źródła reguł 2026: <a href="https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne">składki ZUS</a> · <a href="https://www.zus.pl/-/informacja-w-sprawie-podstawy-wymiaru-sk%C5%82adki-oraz-kwoty-sk%C5%82adki-na-ubezpieczenie-zdrowotne-w-2026-r.?redirect=%2Fo-zus%2Faktualnosci%2F">zdrowotna ZUS 2026</a> · <a href="https://podatki.gov.pl/podatki-osobiste/pit/informacje-podstawowe/co-jest-opodatkowane/dochody-z-pracy">skala PIT</a> · <a href="https://podatki.gov.pl/ulgi-i-odliczenia/odliczenie-skladek-na-ubezpieczenie-zdrowotne-pit">odliczenie zdrowotnej</a>.</p></section>
+</div><p>Źródła reguł: <a href="https://eli.gov.pl/eli/DU/2026/1213">płaca minimalna 2027</a> ·  <a href="https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne">składki ZUS</a> · <a href="https://www.zus.pl/-/informacja-w-sprawie-podstawy-wymiaru-sk%C5%82adki-oraz-kwoty-sk%C5%82adki-na-ubezpieczenie-zdrowotne-w-2026-r.?redirect=%2Fo-zus%2Faktualnosci%2F">zdrowotna ZUS 2026</a> · <a href="https://podatki.gov.pl/podatki-osobiste/pit/informacje-podstawowe/co-jest-opodatkowane/dochody-z-pracy">skala PIT</a> · <a href="https://podatki.gov.pl/ulgi-i-odliczenia/odliczenie-skladek-na-ubezpieczenie-zdrowotne-pit">odliczenie zdrowotnej</a>.</p></section>
 </main><footer class="landing-footer section-wrap"><a class="brand" href="/ryczalt-it">Ryczałt IT</a><p>Informacje nie stanowią indywidualnej porady podatkowej.</p><a href="/login">Istniejący profil księgowy</a></footer>
 </body></html>
+
