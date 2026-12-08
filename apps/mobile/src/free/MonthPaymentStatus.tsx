@@ -25,6 +25,8 @@ type Props = {
   liability?: MonthLiability;
   estimates?: Partial<Record<ObligationKey, string>>;
   obligation?: ObligationKey;
+  warnings?: string[];
+  missing?: string[];
   onChanged: () => void;
   actionOnly?: boolean;
 };
@@ -35,6 +37,8 @@ export function MonthPaymentStatus({
   liability,
   estimates,
   obligation,
+  warnings = [],
+  missing = [],
   onChanged,
   actionOnly,
 }: Props) {
@@ -119,7 +123,7 @@ export function MonthPaymentStatus({
       allConfirmed
         ? "Cofnij oznaczenia za miesiąc?"
         : "Oznacz trzy płatności jako zapłacone?",
-      `${month}\n${amounts}\n\nZmiana dotyczy zapisów w aplikacji. Nie zleca przelewu.`,
+      `${month}\n${amounts}\n\n${!allConfirmed && warnings.length ? "Kwoty są szacunkowe. Oznacz je tylko, jeśli odpowiadają faktycznym płatnościom. Zapis nie zatwierdza wyliczenia podatku.\n\n" : ""}Zmiana dotyczy zapisów w aplikacji. Nie zleca przelewu.`,
       [
         { text: "Anuluj", style: "cancel" },
         {
@@ -159,7 +163,7 @@ export function MonthPaymentStatus({
               <Text style={styles.status}>
                 {estimate === undefined
                   ? "Kwota do ustalenia"
-                  : `${amount === undefined ? "Wstępny szacunek" : "Bieżący szacunek"}: ${formatMinorUnits(estimate, "zł")}`}
+                  : `${amount === undefined || warnings.length ? "Wstępny szacunek" : "Bieżący szacunek"}: ${formatMinorUnits(estimate, "zł")}`}
               </Text>
               <Text style={[styles.status, changed && styles.warning]}>
                 {status}
@@ -194,11 +198,15 @@ export function MonthPaymentStatus({
           </Text>
         </Pressable>
       )}
+      {liability && warnings.length > 0 && marks !== null ? (
+        <Text style={styles.warning}>Kwoty szacunkowe. Oznacz tylko faktycznie opłacone kwoty. Nie zatwierdza to wyliczenia podatków.</Text>
+      ) : null}
       {!liability && marks !== null ? (
         <Text style={styles.status}>
-          Zapis oznaczeń wymaga pełnego wyliczenia ryczałtu, VAT i ZUS.
+          Zapis oznaczeń wymaga kwot ryczałtu, VAT i ZUS.
         </Text>
       ) : null}
+      {!liability && missing.map((reason, index) => <Text key={index} style={styles.warning}>{reason}</Text>)}
       {error ? (
         <Text accessibilityRole="alert" style={styles.warning}>
           {error}

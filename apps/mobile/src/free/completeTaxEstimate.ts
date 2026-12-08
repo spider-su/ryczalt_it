@@ -257,3 +257,12 @@ export function estimateCompleteTaxes(
     zusPayableMinor: result.zusPayableMinor.toString(),
   };
 }
+
+/** Payment recording is not approval of tax calculations. Complete numeric
+ * estimates can be recorded explicitly even when review warnings remain. */
+export function paymentLiability(value: CompleteTaxEstimate): import("./monthlyPaymentStatus").MonthLiability | undefined {
+  if (value.missing.length || value.pitPayablePln === undefined ||
+      value.vatPayablePln === undefined || value.zusPayableMinor === undefined) return undefined;
+  return { pit: (BigInt(value.pitPayablePln) * 100n).toString(),
+    vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
+}

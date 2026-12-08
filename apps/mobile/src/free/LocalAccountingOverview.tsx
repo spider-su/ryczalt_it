@@ -38,6 +38,7 @@ import {
 } from "./taxSettings";
 import {
   estimateCompleteTaxes,
+  paymentLiability,
   monthsSince2026,
   type CompleteTaxEstimate,
 } from "./completeTaxEstimate";
@@ -53,7 +54,7 @@ import { loadKsefCredentialMetadata } from "./ksefCredentials";
 import { useNetworkState } from "expo-network";
 import { sourceReview } from "./ksefTaxEntries";
 import { resolveInvoicePln } from "./invoicePlnAmounts";
-import { describePayment, loadPaymentRecords, type MonthLiability, type ObligationKey } from "./monthlyPaymentStatus";
+import { describePayment, loadPaymentRecords, type ObligationKey } from "./monthlyPaymentStatus";
 import { upcomingPayments } from "./upcomingPayments";
 import { freeColors as c } from "./freePalette";
 import { freeUi as ui } from "./freeUi";
@@ -481,12 +482,6 @@ export function LocalAccountingOverview({
               : "Wczytywanie danych księgowych miesiąca",
           ],
         };
-  function paymentLiability(value: CompleteTaxEstimate): MonthLiability | undefined {
-    if (value.missing.length || value.provisional?.length || value.pitPayablePln === undefined ||
-        value.vatPayablePln === undefined || value.zusPayableMinor === undefined) return undefined;
-    return { pit: (BigInt(value.pitPayablePln) * 100n).toString(),
-      vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
-  }
   const liability = paymentLiability(estimate);
   const annual=useMemo(()=>{
     if(mode!=="home"||!annualView||factsMonth!==month||!settingsLoaded||settingsError||manualRows===null)return null;
@@ -641,6 +636,8 @@ export function LocalAccountingOverview({
       month={month}
       liability={liability}
       estimates={paymentEstimates}
+      warnings={[...(estimate.provisional ?? []), ...(estimate.assumptions ?? [])]}
+      missing={estimate.missing}
       obligation={key}
       actionOnly={key === undefined}
       onChanged={() => setPaymentRevision(value => value + 1)}
@@ -1184,7 +1181,7 @@ export function LocalAccountingOverview({
                     <View style={styles.heroCard}>
                       <Text style={styles.title}>Szacunkowe podatki i składki</Text>
                       <Text style={total === "—" ? styles.title : styles.total}>{total === "—" ? "Brak pełnego wyliczenia" : total}</Text>
-                      {total !== "—" && !liability ? <Text style={styles.review}>Wstępny szacunek</Text> : null}
+                      {total !== "—" && (!liability || Boolean(estimate.provisional?.length || estimate.assumptions?.length)) ? <Text style={styles.review}>Wstępny szacunek</Text> : null}
                     </View>
                     <View style={styles.card}>{obligationKeys.map((key) => {
                       const value = paymentEstimates[key];
