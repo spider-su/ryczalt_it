@@ -266,3 +266,18 @@ export function paymentLiability(value: CompleteTaxEstimate): import("./monthlyP
   return { pit: (BigInt(value.pitPayablePln) * 100n).toString(),
     vat: (BigInt(value.vatPayablePln) * 100n).toString(), zus: value.zusPayableMinor };
 }
+
+/** Calculate all surfaces from the same loaded input set. */
+export function estimateTaxHistory(
+  ledger: InvoiceLedger,
+  settings: readonly TaxSettings[],
+  latestMonth: string,
+  facts: Readonly<Record<string, MonthlyTaxFacts | null>>,
+  reviews: Readonly<Record<string, InvoiceReview>> = {},
+  supplierRules: SupplierVatRules = {},
+  links: Readonly<Record<string, string>> = {},
+): Record<string, CompleteTaxEstimate> {
+  return Object.fromEntries(monthsSince2026(latestMonth).map(month => [
+    month, estimateCompleteTaxes(ledger, settings, month, facts, reviews, supplierRules, links),
+  ]));
+}
