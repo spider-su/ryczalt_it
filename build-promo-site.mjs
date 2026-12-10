@@ -14,7 +14,7 @@ function replaceOnce(before, after) {
 }
 replaceOnce(' xmlns:th="http://www.thymeleaf.org"', '');
 replaceOnce('<link rel="canonical" th:if="${!canonicalUrl.isBlank()}" th:href="${canonicalUrl}">', '<link rel="canonical" href="' + origin + '/"><meta property="og:url" content="' + origin + '/">');
-replaceOnce('<script type="application/ld+json" th:utext="${structuredData}"></script>', '<script type="application/ld+json">' + JSON.stringify({"@context":"https://schema.org","@type":"WebPage",name:"Kalkulator B2B vs UoP 2026 dla IT",url:origin+"/",inLanguage:"pl"}) + '</script>');
+replaceOnce('<script type="application/ld+json" th:utext="${structuredData}"></script>', '<script type="application/ld+json">' + JSON.stringify({"@context":"https://schema.org","@type":"WebPage",name:"Kalkulator B2B vs UoP 2026–2027 dla IT",url:origin+"/",inLanguage:"pl"}) + '</script>');
 replaceOnce(' · <a href="/login">Logowanie</a>', '');
 replaceOnce('<a href="/login">Istniejący profil księgowy</a>', '');
 html = html.replaceAll('href="/ryczalt-it"', 'href="/"').replace(/th:(href|src)="@\{([^}]+)\}"/g, '$1="$2"');

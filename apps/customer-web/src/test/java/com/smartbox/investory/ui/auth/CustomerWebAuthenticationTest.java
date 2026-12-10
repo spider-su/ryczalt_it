@@ -90,7 +90,7 @@ class CustomerWebAuthenticationTest {
 
     org.assertj.core.api.Assertions.assertThat(html)
         .contains("B2B czy umowa o pracę?")
-        .contains("Kalkulator B2B vs UoP 2026 dla IT – ryczałt 12% | Ryczałt IT")
+        .contains("Kalkulator B2B vs UoP 2026–2027 dla IT – ryczałt 12% | Ryczałt IT")
         .contains("name=\"robots\" content=\"index,follow\"")
         .contains("rel=\"canonical\" href=\"https://ryczalt.example.test/ryczalt-it\"")
         .contains("application/ld+json")
@@ -98,6 +98,9 @@ class CustomerWebAuthenticationTest {
         .contains("JDG")
         .contains("ryczałt 12%")
         .contains("Udostępnij scenariusz")
+        .contains("https://groups.google.com/g/smart-box-beta-testers")
+        .contains("https://play.google.com/apps/testing/pl.investory.accounting")
+        .contains("To zamknięta wersja testowa, nie publiczne wydanie produkcyjne")
         .contains("it-calculator.js")
         .contains("href=\"/login\"")
         .doesNotContain("server-only-token", "SPRING_SECURITY_CONTEXT", "profileId");

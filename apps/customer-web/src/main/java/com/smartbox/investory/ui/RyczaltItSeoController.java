@@ -47,6 +47,7 @@ public class RyczaltItSeoController {
         faq("Czy każdy programista może stosować ryczałt 12%?", "Nie. Stawka zależy od faktycznie wykonywanych usług, a prawo do ryczałtu od spełnienia warunków ustawowych. Praca dla obecnego lub byłego pracodawcy może ograniczać to prawo."),
         faq("Czy B2B zawsze się opłaca?", "Nie. Porównaj także płatny urlop, ochronę pracowniczą, ryzyko kontraktu, świadczenia i koszty działalności."),
         faq("Czy aplikacja zastępuje księgową?", "Nie. Pokazuje szacunki i podpowiedzi, nie składa deklaracji i nie gwarantuje prawidłowości indywidualnego rozliczenia."),
+        faq("Jak wypróbować aplikację Ryczałt IT?", "Dołącz do grupy Smart Box Beta Testers i zgłoś udział w zamkniętych testach Google Play. Szczegóły znajdziesz w instrukcji instalacji."),
         faq("Czy potrzebuję konta do kalkulatora?", "Nie. Kalkulator działa w przeglądarce. Nie wysyła kwot do serwera; udostępniony link zawiera dane scenariusza."));
     Map<String, Object> faqPage = new LinkedHashMap<>();
     faqPage.put("@context", "https://schema.org");
