@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title>Kalkulator B2B vs UoP 2026–2027 dla IT – ryczałt 12% | Ryczałt IT</title>
-<meta name="description" content="Porównaj roczne i miesięczne zarobki na B2B (ryczałt 12%) i umowie o pracę. Uwzględnij urlop, koszty, ZUS i budżet pracodawcy. Bez rejestracji.">
+<meta name="description" content="Porównaj roczne i miesięczne zarobki na B2B (ryczałt 12%) i umowie o pracę. Uwzględnij urlop, koszty, ZUS i budżet pracodawcy. Bez rejestracji. Poznaj też aplikację Android do faktur KSeF, VAT, PIT i ZUS.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" th:if="${!canonicalUrl.isBlank()}" th:href="${canonicalUrl}">
 <meta property="og:title" content="B2B czy UoP? Kalkulator dla IT 2026–2027">
@@ -15,9 +15,9 @@
 <script defer th:src="@{/js/it-calculator.js}"></script><script defer th:src="@{/js/it-calculator-ui.js}"></script>
 </head>
 <body class="rental-landing ryczalt-it-landing">
-<header class="landing-header"><a class="brand" href="/ryczalt-it"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a><nav><a href="#aplikacja">Aplikacja</a> · <a href="/login">Logowanie</a></nav></header>
+<header class="landing-header"><a class="brand" href="/ryczalt-it"><span class="brand-mark" aria-hidden="true">R</span><span>ryczałt <small>IT</small></span></a><nav aria-label="Nawigacja"><a href="#aplikacja">Aplikacja</a> · <a href="#beta">Testy beta</a> · <a href="/login">Logowanie</a></nav></header>
 <main>
-<section class="section-wrap it-intro"><p class="eyebrow">Kalkulator wynagrodzeń IT · 2026–2027</p><h1>B2B czy umowa o pracę?</h1><p class="lead">Policz, ile zostanie Ci na rękę na ryczałcie 12% i umowie o pracę. Porównaj oferty w skali roku, z uwzględnieniem urlopu i kosztów.</p><p>Bezpłatnie · Bez rejestracji · Obliczenia w przeglądarce</p></section>
+<section class="section-wrap it-intro"><p class="eyebrow">Kalkulator wynagrodzeń IT · 2026–2027</p><h1>B2B czy umowa o pracę?</h1><p class="lead">Policz, ile zostanie Ci na rękę na ryczałcie 12% i umowie o pracę. Porównaj oferty w skali roku, z uwzględnieniem urlopu i kosztów.</p><p>Bezpłatnie · Bez rejestracji · Obliczenia w przeglądarce</p><p class="it-intro-beta">Już pracujesz na B2B? <a href="#beta">Wypróbuj aplikację do miesięcznych rozliczeń na Androidzie →</a></p></section>
 <section class="section-wrap it-layout" aria-label="Kalkulator B2B i UoP">
 <form id="it-form" class="info-card it-fields">
 <h2>Twoje warunki</h2>
@@ -74,15 +74,25 @@
 <noscript>Włącz JavaScript, aby korzystać z kalkulatora.</noscript></div>
 </section>
 <section class="section-wrap info-card it-results" id="it-month-section"><h2>Rozliczenie miesiąc po miesiącu</h2><p class="it-note">Urlop możesz rozłożyć proporcjonalnie albo ustawić osobno dla każdego miesiąca. Święta w sobotę nie zmniejszają dni B2B; ewentualne dodatkowe dni wolne uwzględnij jako urlop. Kolumny ekonomiczne B2B rozkładają roczne obciążenia; przepływy B2B zakładają przychód otrzymany w tym samym miesiącu i płatności PIT/ZUS w następnym. VAT pokazano osobno. UoP pokazuje szacowaną listę płac przed rozliczeniem rocznym.</p><div class="it-month-scroll" tabindex="0" role="region" aria-label="Miesięczne porównanie"><table><thead><tr><th>Miesiąc</th><th>Dni rob.</th><th>Urlop</th><th>Dni płatne</th><th>B2B przychód</th><th>B2B ZUS i zdrow.</th><th>B2B PIT</th><th>B2B netto</th><th>B2B zdrow. należna</th><th>B2B PIT należny</th><th>B2B VAT</th><th>B2B przepływ netto</th><th>UoP PIT</th><th>UoP netto</th></tr></thead><tbody id="it-months"></tbody></table></div><button type="button" class="button button-outline" id="it-export">Pobierz CSV</button></section>
-<section id="aplikacja" class="section-wrap section-block"><div class="section-heading"><p class="eyebrow">Ryczałt IT na Androida</p><h2>Policz prognozę. Potem kontroluj rzeczywiste zarobki.</h2><p>Mobilny asystent dla polskich JDG na ryczałcie 12% z miesięcznym VAT. Bez obowiązkowego konta na dodatkowym serwerze.</p></div>
-<div class="card-grid three"><article class="info-card"><h3>Faktury KSeF</h3><p>Sprzedaż, zakupy i korekty w jednym miejscu.</p></article><article class="info-card"><h3>PIT, VAT i ZUS</h3><p>Lokalne szacunki podatków i podpowiedzi do rozliczenia.</p></article><article class="info-card"><h3>Przypomnienia</h3><p>Terminy podatków i wystawienia faktur na koniec miesiąca.</p></article></div>
+<aside class="section-wrap it-beta-cta" aria-label="Zaproszenie do aplikacji"><div><strong>Prognoza to jedno. A faktyczne rozliczenia?</strong><p>Sprawdzaj faktury, PIT, VAT i ZUS miesiąc po miesiącu w aplikacji Ryczałt IT.</p></div><a class="button button-primary" href="#beta">Dołącz do bezpłatnych testów</a></aside>
+<section id="aplikacja" class="section-wrap section-block"><div class="section-heading"><p class="eyebrow">Ryczałt IT na Androida</p><h2>Od stawki B2B do miesięcznego rozliczenia</h2><p>Mobilny asystent dla polskich JDG na ryczałcie 12% z miesięcznym VAT. Bez obowiązkowego konta na dodatkowym serwerze.</p></div>
+<div class="card-grid three"><article class="info-card"><h3>Faktury KSeF</h3><p>Sprzedaż, zakupy i korekty w jednym miejscu. Dodawaj też faktury ręcznie.</p></article><article class="info-card"><h3>PIT, VAT i ZUS</h3><p>Lokalne szacunki podatków i podpowiedzi do rozliczenia.</p></article><article class="info-card"><h3>Przypomnienia</h3><p>Terminy podatków i wystawienia faktur na koniec miesiąca.</p></article></div>
 <p>Dane księgowe są przechowywane na urządzeniu. Połączenie z KSeF jest potrzebne do pobrania faktur.</p>
-<p class="beta-note">Aplikacja na Androida — dostępność publicznej wersji zostanie ogłoszona po zakończeniu procesu publikacji.</p>
+<section class="it-beta-panel" id="beta" aria-labelledby="beta-title">
+<div class="section-heading"><p class="eyebrow">Android · Smart Box Beta Testers</p><h2 id="beta-title">Testuj Ryczałt IT przed premierą</h2><p>Pracujesz na B2B lub rozliczasz JDG na ryczałcie? Pomóż sprawdzić, czy aplikacja ułatwia kontrolę podatków i faktur. Udział jest bezpłatny i dobrowolny.</p></div>
+<ol class="it-beta-steps">
+<li><div><h3>Dołącz do grupy</h3><p>Użyj konta Google, z którego korzystasz na urządzeniu z Androidem. Dołącz do grupy lub poproś o dostęp.</p><a class="button button-primary" href="https://groups.google.com/g/smart-box-beta-testers">Dołącz do Smart Box Beta Testers</a></div></li>
+<li><div><h3>Zgłoś udział w Google Play</h3><p>Po uzyskaniu dostępu otwórz link na tym samym koncie, zaakceptuj udział i zainstaluj aplikację. Pozostań w programie przez co najmniej 14 dni.</p><a class="button button-outline" href="https://play.google.com/apps/testing/pl.investory.accounting">Otwórz test w Google Play</a><small>Nie możesz otworzyć testu? Sprawdź konto i członkostwo w grupie.</small></div></li>
+<li><div><h3>Sprawdź rozliczenia i podziel się opinią</h3><p>Przetestuj konfigurację podatków, dodawanie faktur, miesięczne zestawienie oraz potwierdzanie zobowiązań. Na początek możesz pominąć połączenie z KSeF i nie podawać tokenu.</p><a class="it-feedback-link" href="https://play.google.com/store/apps/details?id=pl.investory.accounting">Przekaż prywatną opinię w Google Play</a><small>Uwagi możesz przekazać również w grupie. Nie publikuj tokenów KSeF, faktur, NIP kontrahentów ani danych finansowych.</small></div></li>
+</ol>
+<p class="beta-note">To zamknięta wersja testowa, nie publiczne wydanie produkcyjne. Kalkulator pozostaje dostępny bez instalacji.</p>
+</section>
 </section>
 <section id="zakres" class="section-wrap section-block faq-section"><h2>B2B czy UoP — co warto wiedzieć?</h2><div class="faq-list">
 <details><summary>Czy każdy programista może stosować ryczałt 12%?</summary><p>Nie. Stawka zależy od faktycznie wykonywanych usług, a prawo do ryczałtu od spełnienia warunków ustawowych. Praca dla obecnego lub byłego pracodawcy może ograniczać to prawo.</p></details>
 <details><summary>Czy B2B zawsze się opłaca?</summary><p>Nie. Porównaj także płatny urlop, ochronę pracowniczą, ryzyko kontraktu, świadczenia i koszty działalności.</p></details>
 <details><summary>Czy aplikacja zastępuje księgową?</summary><p>Nie. Pokazuje szacunki i podpowiedzi, nie składa deklaracji i nie gwarantuje prawidłowości indywidualnego rozliczenia.</p></details>
+<details><summary>Jak wypróbować aplikację Ryczałt IT?</summary><p>Dołącz do grupy Smart Box Beta Testers i zgłoś udział w zamkniętych testach Google Play. Szczegóły znajdziesz w <a href="#beta">instrukcji instalacji</a>.</p></details>
 <details><summary>Czy potrzebuję konta do kalkulatora?</summary><p>Nie. Kalkulator działa w przeglądarce. Nie wysyła kwot do serwera; udostępniony link zawiera dane scenariusza.</p></details>
 </div><p>Źródła reguł: <a href="https://eli.gov.pl/eli/DU/2026/1213">płaca minimalna 2027</a> ·  <a href="https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne">składki ZUS</a> · <a href="https://www.zus.pl/-/informacja-w-sprawie-podstawy-wymiaru-sk%C5%82adki-oraz-kwoty-sk%C5%82adki-na-ubezpieczenie-zdrowotne-w-2026-r.?redirect=%2Fo-zus%2Faktualnosci%2F">zdrowotna ZUS 2026</a> · <a href="https://podatki.gov.pl/podatki-osobiste/pit/informacje-podstawowe/co-jest-opodatkowane/dochody-z-pracy">skala PIT</a> · <a href="https://podatki.gov.pl/ulgi-i-odliczenia/odliczenie-skladek-na-ubezpieczenie-zdrowotne-pit">odliczenie zdrowotnej</a>.</p></section>
 </main><footer class="landing-footer section-wrap"><a class="brand" href="/ryczalt-it">Ryczałt IT</a><p>Informacje nie stanowią indywidualnej porady podatkowej.</p><a href="/login">Istniejący profil księgowy</a></footer>
