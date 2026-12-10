@@ -18,6 +18,20 @@ replaceOnce('<script type="application/ld+json" th:utext="${structuredData}"></s
 replaceOnce(' · <a href="/login">Logowanie</a>', '');
 replaceOnce('<a href="/login">Istniejący profil księgowy</a>', '');
 html = html.replaceAll('href="/ryczalt-it"', 'href="/"').replace(/th:(href|src)="@\{([^}]+)\}"/g, '$1="$2"');
+replaceOnce('</footer>', '<p>Strona korzysta z Cloudflare Web Analytics do pomiaru wizyt i wydajności. Kwoty nie są wysyłane do analityki; linki ze scenariuszem są pomijane.</p></footer>');
+// Only the public promotional site gets analytics, never the customer-web template.
+replaceOnce('</body>', `<script>
+  // Shared calculator scenarios contain financial inputs in the URL fragment.
+  // Never load analytics on a shared scenario URL; disable soft-navigation tracking.
+  if (!location.hash.startsWith('#it-v1=')) {
+    const beacon = document.createElement('script');
+    beacon.type = 'module';
+    beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    beacon.setAttribute('data-cf-beacon', '{"token": "bf0d1f6512b04960bc1e4574780ace73", "spa": false}');
+    document.body.appendChild(beacon);
+  }
+</script>
+</body>`);
 if (/\bth:|\$\{|@\{|href="\/login"/.test(html)) throw new Error('Unresolved server template');
 await rm(out, {recursive:true,force:true});
 await mkdir(join(out,'css'), {recursive:true});

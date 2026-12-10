@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
@@ -30,4 +31,27 @@ test('generated public site has no server dependency and serves all local assets
  assert.equal((await readFile(new URL('revision.txt',out),'utf8')).trim(),execFileSync('git',['rev-parse','HEAD'],{cwd:new URL('../',import.meta.url),encoding:'utf8'}).trim());
  assert.match(await readFile(new URL('robots.txt',out),'utf8'), /Sitemap: https:\/\/ryczalt-it\.smart-box\.workers\.dev\/sitemap.xml/);
  assert.match(await readFile(new URL('sitemap.xml',out),'utf8'), /<loc>https:\/\/ryczalt-it\.smart-box\.workers\.dev\/<\/loc>/);
+});
+
+test('analytics is limited to the public site and excludes shared scenarios', async () => {
+ const html = await readFile(new URL('index.html',out),'utf8');
+ const source = await readFile(new URL('apps/customer-web/src/main/resources/templates/ryczalt-it.html',root),'utf8');
+ assert.doesNotMatch(source, /cloudflareinsights|data-cf-beacon/);
+ const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(match => match[1].includes('cloudflareinsights'))[1];
+ for (const hash of ['', '#aplikacja', '#beta', '#it-v1=demo']) {
+  const elements = [];
+  runInNewContext(script, {
+   location: { hash },
+   document: {
+    createElement(tag) { return { tag, setAttribute(name,value) { this[name] = value; } }; },
+    body: { appendChild(element) { elements.push(element); } }
+   }
+  });
+  assert.equal(elements.length, hash.startsWith('#it-v1=') ? 0 : 1);
+  if (elements.length) {
+   assert.equal(elements[0].src, 'https://static.cloudflareinsights.com/beacon.min.js');
+   assert.equal(elements[0].type, 'module');
+   assert.deepEqual(JSON.parse(elements[0]['data-cf-beacon']), {token:'bf0d1f6512b04960bc1e4574780ace73',spa:false});
+  }
+ }
 });
