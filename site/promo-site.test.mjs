@@ -15,8 +15,12 @@ test('generated public site has no server dependency and serves all local assets
  assert.equal(JSON.parse(structuredData[1]).url, 'https://ryczalt-it.smart-box.workers.dev/');
  assert.match(html, /id="it-months"/);
  assert.match(html, /id="aplikacja"/);
- assert.match(html, /dostępność publicznej wersji zostanie ogłoszona/);
- assert.doesNotMatch(html, /play\.google\.com\/store\/apps\/details/);
+ assert.match(html, /id="beta"/);
+ assert.match(html, /To zamknięta wersja testowa, nie publiczne wydanie produkcyjne/);
+ assert.match(html, /href="https:\/\/groups\.google\.com\/g\/smart-box-beta-testers"/);
+ assert.match(html, /href="https:\/\/play\.google\.com\/apps\/testing\/pl\.investory\.accounting"/);
+ assert.match(html, /href="https:\/\/play\.google\.com\/store\/apps\/details\?id=pl\.investory\.accounting"/);
+ assert.doesNotMatch(html, /play\.google\.com[^"]*pl\.ryczalt\.rental/);
  assert.doesNotMatch(html, /\bth:|\$\{|@\{|href="\/login"|href="\/ryczalt-it"|(?:DB_PASSWORD|APP_KSEF_TOKEN|RYCZALT_INTEGRATION_MASTER_KEY)/);
  for (const [,path] of html.matchAll(/(?:href|src)="(\/[a-z][^"]*\.(?:css|js))"/g)) await readFile(new URL(path.slice(1),out));
  for (const path of ['favicon.svg','css/tokens.css','css/rental-landing.css','css/it-calculator.css','js/it-calculator.js','js/it-calculator-ui.js']) {
