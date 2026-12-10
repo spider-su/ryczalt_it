@@ -18,7 +18,10 @@ replaceOnce('<script type="application/ld+json" th:utext="${structuredData}"></s
 replaceOnce(' · <a href="/login">Logowanie</a>', '');
 replaceOnce('<a href="/login">Istniejący profil księgowy</a>', '');
 html = html.replaceAll('href="/ryczalt-it"', 'href="/"').replace(/th:(href|src)="@\{([^}]+)\}"/g, '$1="$2"');
-replaceOnce('</footer>', '<p>Strona korzysta z Cloudflare Web Analytics do pomiaru wizyt i wydajności. Kwoty nie są wysyłane do analityki; linki ze scenariuszem są pomijane.</p></footer>');
+replaceOnce('</footer>', '<p>Strona korzysta z Cloudflare Web Analytics do pomiaru wizyt i wydajności oraz anonimowego licznika kliknięć w linki testów. Kwoty nie są wysyłane do analityki; linki ze scenariuszem są pomijane.</p></footer>');
+replaceOnce('href="https://groups.google.com/g/smart-box-beta-testers"', 'href="https://groups.google.com/g/smart-box-beta-testers" data-beta-event="group"');
+replaceOnce('href="https://play.google.com/apps/testing/pl.investory.accounting"', 'href="https://play.google.com/apps/testing/pl.investory.accounting" data-beta-event="play"');
+replaceOnce('</body>', '<script defer src="/js/beta-events.js"></script></body>');
 // Only the public promotional site gets analytics, never the customer-web template.
 replaceOnce('</body>', `<script>
   // Shared calculator scenarios contain financial inputs in the URL fragment.
@@ -39,6 +42,7 @@ await mkdir(join(out,'js'), {recursive:true});
 for (const asset of ['css/tokens.css','css/rental-landing.css','css/it-calculator.css','js/it-calculator.js','js/it-calculator-ui.js']) {
   await copyFile(join(source,'static',asset), join(out,asset));
 }
+await copyFile(join(root,'workers/beta-events-client.js'), join(out,'js/beta-events.js'));
 await copyFile(join(source,'static/favicon.svg'), join(out,'favicon.svg'));
 await writeFile(join(out,'index.html'), html);
 await writeFile(join(out,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
