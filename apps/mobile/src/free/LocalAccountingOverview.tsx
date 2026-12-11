@@ -1,3 +1,4 @@
+import { isDemo } from "./demoProfile";
 import { ManualInvoiceEditor } from "./ManualInvoiceEditor";
 import { readManualInvoices } from "./manualInvoiceStorage";
 import { manualAmounts, potentialDuplicate, manualDirection, manualMarket, type ManualInvoice } from "./manualInvoices";
@@ -357,7 +358,7 @@ export function LocalAccountingOverview({
 
   async function sync(selectedMonth?: string) {
     if (selectedMonth && selectedMonth > latestMonth) return;
-    if (syncInProgress.current || credential !== "saved" || offline || !syncState || (syncState.retryAt ?? 0) > Date.now()) return;
+    if (isDemo(nip) || syncInProgress.current || credential !== "saved" || offline || !syncState || (syncState.retryAt ?? 0) > Date.now()) return;
     syncInProgress.current = true;
     setSyncing(true);
     setSyncError(null);
@@ -544,7 +545,7 @@ export function LocalAccountingOverview({
   const hasSourceInvoices = monthly.length > 0 || ledger.invoices.some((invoice) =>
     invoice.issueDate.startsWith(month),
   );
-  const syncLabel = syncing
+  const syncLabel = isDemo(nip) ? "DEMO — faktury przykładowe" : syncing
     ? "Synchronizacja KSeF"
     : remaining > 0
       ? "Synchronizacja wstrzymana — limit KSeF"
@@ -560,7 +561,7 @@ export function LocalAccountingOverview({
               ? "Niepełny import"
               : "Miesiąc przed synchronizacją";
   const syncDetail =
-    syncProgress ??
+    isDemo(nip) ? "Dane fikcyjne, bez połączenia z KSeF." : syncProgress ??
     (remaining > 0
       ? `Wznowienie ${syncState?.retryMonth ? formatMonth(syncState.retryMonth) : "historii"} za ${Math.floor(remaining / 60)} min ${remaining % 60} s. Import zostanie wznowiony w aktywnej aplikacji.`
       : syncedAt
@@ -665,7 +666,7 @@ export function LocalAccountingOverview({
     />
   );
   const syncAction =
-    credential === "saved" ? (
+    isDemo(nip) ? null : credential === "saved" ? (
       <Button
         primary
         label={
