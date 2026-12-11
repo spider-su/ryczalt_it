@@ -53,7 +53,8 @@
         }
       ],
       "expo-notifications",
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "./plugins/with-release-optimization.js"
     ],
     "extra": {
       "eas": {
