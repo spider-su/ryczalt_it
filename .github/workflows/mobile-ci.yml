@@ -5,11 +5,13 @@ on:
     paths:
       - "apps/mobile/**"
       - ".github/workflows/mobile-ci.yml"
+      - ".github/workflows/google-play-aab.yml"
   push:
     branches: [develop, main]
     paths:
       - "apps/mobile/**"
       - ".github/workflows/mobile-ci.yml"
+      - ".github/workflows/google-play-aab.yml"
 
 permissions:
   contents: read
