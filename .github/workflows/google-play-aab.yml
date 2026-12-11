@@ -74,6 +74,10 @@ jobs:
           JS
       - name: Generate Android project
         run: npx expo prebuild --clean --platform android --no-install
+      - name: Verify generated release configuration
+        run: |
+          grep -Fx 'android.enableMinifyInReleaseBuilds=true' android/gradle.properties
+          grep -Fx 'android.enableShrinkResourcesInReleaseBuilds=true' android/gradle.properties
       - name: Use installed JDK instead of remote Foojay toolchain provisioning
         run: |
           python3 - <<'PY'
@@ -134,6 +138,8 @@ jobs:
           print('Standalone AAB bundle present:',paths[0])
           PY
           jarsigner -verify android/app/build/outputs/bundle/release/*.aab
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          sha256sum android/app/build/outputs/bundle/release/*.aab | tee android/app/build/outputs/bundle/release/sha256.txt
       - name: Upload AAB for manual Play Console submission
         uses: actions/upload-artifact@v4
         with:
@@ -141,3 +147,12 @@ jobs:
           path: apps/mobile/android/app/build/outputs/bundle/release/*.aab
           retention-days: 14
           if-no-files-found: error
+      - name: Retain signed AAB provenance and R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryczalt-it-play-aab-evidence
+          path: |
+            apps/mobile/android/app/build/outputs/bundle/release/sha256.txt
+            apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90

@@ -62,11 +62,17 @@ jobs:
               raise SystemExit('React Native Foojay plugin declaration has changed')
           settings.write_text(source.replace(plugin, ''))
           PY
+      - name: Verify generated release configuration
+        run: |
+          grep -Fx 'android.enableMinifyInReleaseBuilds=true' android/gradle.properties
+          grep -Fx 'android.enableShrinkResourcesInReleaseBuilds=true' android/gradle.properties
       - name: Assemble standalone release APK locally
         working-directory: apps/mobile/android
         run: ./gradlew --no-daemon assembleRelease
-      - name: Verify bundled JavaScript in release APK
+      - name: Verify bundled JavaScript in release APK and R8 mapping
         run: |
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          sha256sum android/app/build/outputs/apk/release/*.apk
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -82,5 +88,12 @@ jobs:
         with:
           name: ryczalt-it-standalone-apk
           path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain R8 release mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryczalt-it-r8-mapping
+          path: apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 14
