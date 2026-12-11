@@ -57,7 +57,7 @@
     "vitest": "^5.0.1"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "terser": "5.51.4"
   }
 }
