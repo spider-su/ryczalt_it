@@ -4,6 +4,7 @@ on:
     paths:
       - 'apps/customer-web/src/**'
       - 'build-promo-site.mjs'
+      - 'docs/google-play/privacy-policy.html'
       - 'wrangler.jsonc'
       - 'site/**'
       - 'workers/**'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'apps/customer-web/src/**'
       - 'build-promo-site.mjs'
+      - 'docs/google-play/privacy-policy.html'
       - 'wrangler.jsonc'
       - 'site/**'
       - 'workers/**'
