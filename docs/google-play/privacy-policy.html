@@ -3,21 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Polityka prywatności samodzielnej aplikacji mobilnej Ryczałt IT na Androida.">
   <title>Polityka prywatności · Ryczałt IT</title>
-  <style>body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:3rem auto;padding:0 1rem;color:#183047}h1,h2{line-height:1.25}</style>
+  <style>body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:3rem auto;padding:0 1rem;color:#183047}h1,h2{line-height:1.25}a{overflow-wrap:anywhere}</style>
 </head>
 <body>
   <h1>Polityka prywatności · Ryczałt IT</h1>
-  <p>Ryczałt IT jest niezależną aplikacją mobilną. Nie reprezentuje Ministerstwa Finansów ani Narodowego Banku Polskiego. Ta polityka dotyczy samodzielnej wersji na Androida, która nie wymaga konta Ryczałt IT.</p>
-  <h2>Dane na urządzeniu</h2>
-  <p>Aplikacja zapisuje profil firmy, pobrane i wprowadzone ręcznie faktury, dane kontrahentów, ustawienia podatkowe, wyliczenia oraz oznaczenia płatności. Token KSeF jest przechowywany w zabezpieczonym magazynie systemowym. Ustawienia i harmonogram przypomnień są przechowywane lokalnie.</p>
-  <h2>Połączenia z usługami</h2>
-  <p>Wyszukiwanie firmy przekazuje NIP do oficjalnego Wykazu podatników VAT. Połączenie z KSeF uwierzytelnia dostęp i pobiera faktury oraz korekty z oficjalnej usługi. Automatyczne pobranie kursu przekazuje do NBP walutę i zakres dat. W trybie samodzielnym rozliczenia są wykonywane na urządzeniu bez wysyłania faktur do serwera Ryczałt IT.</p>
-  <h2>Kopie zapasowe</h2>
-  <p>Użytkownik może zapisać kopię JSON w wybranym folderze. Plik zawiera poufne dane finansowe i nie jest szyfrowany. Kopia nie zawiera tokenu KSeF. Dostęp do pliku zależy od wybranego miejsca przechowywania. Użytkownik zarządza kopiami poza aplikacją.</p>
-  <h2>Przechowywanie i usuwanie</h2>
-  <p>Dane pozostają na urządzeniu do usunięcia lokalnego profilu lub aplikacji. Usunięcie profilu nie usuwa dokumentów w KSeF ani kopii wyeksportowanych poza aplikację. Usunięcie tokenu z urządzenia nie unieważnia go w KSeF.</p>
-  <h2>Kontakt</h2>
-  <p>Sprawy prywatności i pytania dotyczące aplikacji: <a href="mailto:alex.kotik.net@gmail.com">alex.kotik.net@gmail.com</a>. Nie przesyłaj tokenów ani faktur w wiadomości.</p>
+  <!-- Publication gate: verify controller's legal name and support retention, then replace the draft notice and set the effective date. -->
+  <p><strong>Projekt do zatwierdzenia przez wydawcę.</strong></p>
+  <p>Ta polityka dotyczy samodzielnej aplikacji Ryczałt IT na Androida (pl.investory.accounting). Aplikacja jest niezależna: nie reprezentuje Ministerstwa Finansów ani Narodowego Banku Polskiego. Nie wymaga konta Ryczałt IT. Nie dotyczy odrębnych usług internetowych ani stron podmiotów trzecich.</p>
+  <h2>Dane i cele przetwarzania</h2>
+  <p>Aplikacja pobiera i zapisuje profil firmy (w tym NIP, nazwę, REGON, adresy oraz status VAT), odczytuje dane faktur KSeF, umożliwia wprowadzanie faktur ręcznych i danych kontrahentów oraz zapisuje ustawienia podatkowe, przychody, wydatki, wyliczenia podatków i składek oraz oznaczenia płatności. Służy to prowadzeniu rozliczeń firmy i przypominaniu o jej obowiązkach. Te dane księgowe są przetwarzane i zapisywane na urządzeniu; aplikacja samodzielna nie przesyła treści faktur ani wyliczeń do serwera Ryczałt IT.</p>
+  <h2>Połączenia z usługami zewnętrznymi</h2>
+  <ul>
+    <li><strong>Wykaz podatników VAT (Ministerstwo Finansów):</strong> podanie poprawnego NIP w konfiguracji może automatycznie wysłać NIP i datę zapytania do oficjalnego rejestru w celu pobrania danych firmy. Nie jest to logowanie ani potwierdzenie uprawnień do firmy.</li>
+    <li><strong>Krajowy System e-Faktur (KSeF):</strong> korzystanie z KSeF jest opcjonalne. Po połączeniu aplikacja przekazuje bezpośrednio do oficjalnego systemu kontekst NIP, zaszyfrowany token, identyfikatory uwierzytelniania, zakres i parametry zapytań oraz identyfikatory pobieranych faktur. Aplikacja odczytuje faktury i korekty, nie wystawia faktur w KSeF. Synchronizacja może rozpocząć się po zakończeniu konfiguracji, na żądanie użytkownika lub wznowić przerwane pobieranie.</li>
+    <li><strong>Narodowy Bank Polski (NBP):</strong> przy automatycznym pobieraniu kursu walut aplikacja przesyła kod waluty i zakres dat, bez przesyłania kwoty ani treści faktury.</li>
+  </ul>
+  <p>Żądania do tych usług są przesyłane przez HTTPS. Usługi zewnętrzne działają zgodnie z własnymi zasadami, w tym mogą przetwarzać informacje techniczne o połączeniu, np. adres IP. Zasady i informacje o usługach: <a href="https://www.gov.pl/web/kas/wykaz-podatnikow-vat">Wykaz podatników VAT</a>, <a href="https://ksef.podatki.gov.pl/">KSeF</a>, <a href="https://nbp.pl/">NBP</a>. Ryczałt IT nie kontroluje czasu przechowywania danych przez te instytucje.</p>
+  <h2>Przypomnienia, uprawnienia i diagnostyka</h2>
+  <p>Przypomnienia są planowane lokalnie przez Androida; można je wyłączyć w ustawieniach. Aplikacja używa połączenia internetowego do wskazanych usług oraz systemowego wyboru pliku lub folderu do obsługi kopii. Nie wymaga lokalizacji, kontaktów ani dostępu do mikrofonu lub aparatu. Samodzielna wersja nie wyświetla reklam ani nie inicjuje własnego zdalnego raportowania awarii w Sentry. Google Play i Android mogą przetwarzać informacje o instalacjach i awariach na własnych zasadach.</p>
+  <h2>Bezpieczeństwo i kopie zapasowe</h2>
+  <p>Token KSeF jest przechowywany w zabezpieczonym magazynie systemowym (SecureStore). Uwierzytelnianie KSeF wykorzystuje publiczny klucz KSeF do zaszyfrowania tokenu. Dane pozostają w prywatnej przestrzeni aplikacji; nie wszystkie lokalne pliki są dodatkowo szyfrowane przez aplikację. Automatyczne kopie aplikacji na Androidzie są wyłączone w konfiguracji.</p>
+  <p>Na żądanie użytkownika można zapisać lub odtworzyć kopię JSON w wybranym miejscu. Plik zawiera poufne dane finansowe i nie jest szyfrowany przez aplikację. Nie zawiera tokenu KSeF. Jeżeli użytkownik wybierze dostawcę przechowywania w chmurze, plik może zostać przekazany temu dostawcy na jego zasadach. Ryczałt IT nie wybiera dostawcy ani automatycznie nie wysyła kopii. Chroń kopie przed dostępem innych osób.</p>
+  <h2>Przechowywanie, usuwanie i kontrola</h2>
+  <p>Dane przypisane do profilu pozostają na urządzeniu do usunięcia tego profilu lub danych aplikacji. W aplikacji wybierz Ustawienia → Dane lokalne i prywatność → Usuń lokalny profil. Aby usunąć wszystkie dane zapisane przez aplikację na tym urządzeniu, wyczyść dane aplikacji w ustawieniach Androida lub ją odinstaluj. Usunięcie danych lokalnych nie usuwa dokumentów przechowywanych w KSeF ani kopii zapisanych poza aplikacją. Usunięcie tokenu na urządzeniu nie odwołuje tokenu w KSeF; można go unieważnić w oficjalnym systemie.</p>
+  <h2>Kontakt, korespondencja i prawa</h2>
+  <p>Kontakt z wydawcą w sprawach prywatności i pomocy: <a href="mailto:alex.kotik.net@gmail.com">alex.kotik.net@gmail.com</a>. Nie wysyłaj tokenów KSeF, faktur, kopii zapasowych ani innych poufnych danych w wiadomości. W przypadku kontaktu e-mail wydawca przetwarza adres nadawcy i treść wiadomości w celu odpowiedzi oraz obsługi zgłoszenia (uzasadniony interes związany z obsługą użytkowników). Korespondencja może być przetwarzana przez dostawcę poczty; przechowuje się ją przez czas potrzebny do obsługi zgłoszenia, a dłużej tylko w zakresie niezbędnym z uwagi na obowiązki prawne lub ochronę roszczeń.</p>
+  <p>W zakresie danych przetwarzanych przez wydawcę można zwrócić się o dostęp do danych, ich sprostowanie, usunięcie, ograniczenie przetwarzania, wnieść sprzeciw lub skorzystać z prawa do przenoszenia danych, jeśli ma zastosowanie. Można również złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (<a href="https://uodo.gov.pl/">uodo.gov.pl</a>). Wydawca nie ma zdalnego dostępu do danych księgowych przechowywanych wyłącznie na urządzeniu i nie może usunąć danych przechowywanych przez niezależne instytucje.</p>
+  <p>Strona niniejszej polityki jest hostowana przez Cloudflare. Nie zawiera skryptów analitycznych ani reklamowych; infrastruktura hostingowa może przetwarzać standardowe dane techniczne niezbędne do wyświetlenia i zabezpieczenia strony. Analityka osobnej strony promocyjnej nie stanowi analityki aplikacji mobilnej.</p>
 </body>
 </html>

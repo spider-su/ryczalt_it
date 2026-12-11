@@ -64,4 +64,13 @@ test('standalone app privacy policy is served without calculator analytics', asy
  assert.equal(policy, await readFile(new URL('docs/google-play/privacy-policy.html',root),'utf8'));
  assert.match(policy, /<title>Polityka prywatności · Ryczałt IT<\/title>/);
  assert.doesNotMatch(policy, /cloudflareinsights|data-cf-beacon|beta-events\.js|<script\b/i);
+ assert.match(policy, /pl\.investory\.accounting/);
+ assert.match(policy, /Wykaz podatników VAT/);
+ assert.match(policy, /Krajowy System e-Faktur/);
+ assert.match(policy, /Narodowy Bank Polski/);
+ assert.match(policy, /HTTPS/);
+ assert.match(policy, /Usuń lokalny profil/);
+ assert.match(policy, /nie jest szyfrowany/);
+ assert.match(policy, /mailto:alex\.kotik\.net@gmail\.com/);
+ assert.doesNotMatch(policy, /pl\.ryczalt\.rental/);
 });

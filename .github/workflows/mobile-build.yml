@@ -62,11 +62,17 @@ jobs:
               raise SystemExit('React Native Foojay plugin declaration has changed')
           settings.write_text(source.replace(plugin, ''))
           PY
+      - name: Verify generated release configuration
+        run: |
+          grep -Fx 'android.enableMinifyInReleaseBuilds=true' android/gradle.properties
+          grep -Fx 'android.enableShrinkResourcesInReleaseBuilds=true' android/gradle.properties
       - name: Assemble standalone release APK locally
         working-directory: apps/mobile/android
         run: ./gradlew --no-daemon assembleRelease
-      - name: Verify bundled JavaScript in release APK
+      - name: Verify bundled JavaScript in release APK and R8 mapping
         run: |
+          test -s android/app/build/outputs/mapping/release/mapping.txt
+          sha256sum android/app/build/outputs/apk/release/*.apk
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
@@ -83,4 +89,45 @@ jobs:
           name: ryczalt-it-standalone-apk
           path: apps/mobile/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 14
+      - name: Retain R8 release mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryczalt-it-r8-mapping
+          path: apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  optimized-apk-smoke:
+    needs: android-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install account-free Android 15 emulator
+        run: sdkmanager 'emulator' 'platforms;android-35' 'build-tools;36.0.0' 'system-images;android-35;default;x86_64'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ryczalt-it-standalone-apk
+          path: optimized-apk
+      - name: Exercise exact optimized APK on an offline AVD
+        run: |
+          shopt -s nullglob
+          apks=(optimized-apk/*.apk)
+          test "${#apks[@]}" -eq 1
+          bash apps/mobile/scripts/optimized-android-smoke.sh "${apks[0]}" "pl.investory.accounting" "Dodaj firmę" smoke-evidence
+      - name: Retain smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryczalt-it-optimized-apk-smoke
+          path: smoke-evidence/
+          if-no-files-found: warn
           retention-days: 14
