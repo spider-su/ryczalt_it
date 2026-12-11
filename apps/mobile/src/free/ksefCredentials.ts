@@ -1,3 +1,4 @@
+import { isDemo } from "./demoProfile";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -33,6 +34,7 @@ function parseSaved(raw: string | null): SavedToken | null {
 export async function saveKsefToken(nip: string, token: string): Promise<KsefCredentialMetadata> {
   nativeOnly();
   normalizeNip(nip);
+  if (isDemo(nip)) throw Error("KSeF jest wyłączony w demo.");
   const cleaned = token.trim();
   if (!cleaned || cleaned.length > 4096) throw new Error("Podaj prawidłowy token KSeF.");
   const metadata = { nip, savedAt: new Date().toISOString() };
@@ -45,6 +47,7 @@ export async function saveKsefToken(nip: string, token: string): Promise<KsefCre
 export async function loadKsefCredentialMetadata(nip: string): Promise<KsefCredentialMetadata | null> {
   nativeOnly();
   normalizeNip(nip);
+  if (isDemo(nip)) return null;
   const saved = parseSaved(await SecureStore.getItemAsync(KEY));
   if (!saved || saved.nip !== nip) return null;
   return { nip: saved.nip, savedAt: saved.savedAt };
@@ -54,6 +57,7 @@ export async function loadKsefCredentialMetadata(nip: string): Promise<KsefCrede
 export async function getKsefTokenForAuthentication(nip: string): Promise<string | null> {
   nativeOnly();
   normalizeNip(nip);
+  if (isDemo(nip)) return null;
   const saved = parseSaved(await SecureStore.getItemAsync(KEY));
   return saved?.nip === nip ? saved.token : null;
 }
