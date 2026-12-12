@@ -51,6 +51,7 @@ import { appEdgesForNavigation } from "../navigation/safeAreaLayout";
 type Screen = WorkspaceMode | "settings";
 type SettingsSection = "company" | "tax" | "ksef" | "suppliers" | "data" | "reminders" | "help" | "privacy";
 const workspacePreference = "ryczalt-it:workspace-view";
+const privacyPolicyUrl = "https://ryczalt-it.smart-box.workers.dev/privacy/";
 type PersistedTab = "home" | "invoices" | "taxes";
 function restoredWorkspace(raw: string | null, latest: string): { month: string; tab: PersistedTab } {
   const result: { month: string; tab: PersistedTab } = { month: latest, tab: "home" };
@@ -240,6 +241,12 @@ function FreeContent() {
       setMonth(currentMonth()); navigate("home"); setWizard(null);
     } catch { setError("Nie można uruchomić demo. Spróbuj ponownie."); }
     finally { setBusy(false); }
+  }
+
+  function openPrivacyPolicy() {
+    void Linking.openURL(privacyPolicyUrl).catch(() =>
+      setError("Nie udało się otworzyć polityki prywatności."),
+    );
   }
 
   async function search() {
@@ -573,9 +580,15 @@ function FreeContent() {
               <Text accessibilityRole="header" style={styles.heading}>{wizard ? "Dodaj firmę" : "Dane firmy"}</Text>
               <Text style={styles.muted}>
                 Wpisz NIP, aby pobrać dane z oficjalnego Wykazu podatników VAT
-                Ministerstwa Finansów. Nie jest to logowanie ani potwierdzenie
-                uprawnień do firmy.
+                Ministerstwa Finansów. W trakcie pierwszej konfiguracji poprawny
+                NIP i data zapytania są wysyłane automatycznie. Nie jest to
+                logowanie ani potwierdzenie uprawnień do firmy.
               </Text>
+              <FreeListRow
+                icon="open-outline"
+                title="Polityka prywatności"
+                onPress={openPrivacyPolicy}
+              />
               {wizard === "company" && !company ? <Action label="Wypróbuj demo — bez NIP i KSeF" secondary disabled={busy} onPress={() => void enterDemo()} /> : null}
               <Text style={styles.label}>NIP</Text>
               <TextInput
@@ -671,8 +684,14 @@ function FreeContent() {
               <Text accessibilityRole="header" style={styles.heading}>Polityka prywatności · Ryczałt IT</Text>
               <Text style={styles.muted}>Ryczałt IT jest niezależną aplikacją. W trybie samodzielnym nie zakładasz konta Ryczałt IT. Profil, faktury i dane rozliczeń pozostają na urządzeniu, a token KSeF jest przechowywany w bezpiecznym magazynie systemowym.</Text>
               <Text style={styles.muted}>Wyszukiwanie firmy wysyła NIP do oficjalnego Wykazu podatników VAT. Połączenie KSeF służy do uwierzytelnienia i pobrania faktur z oficjalnej usługi. Przy automatycznym przeliczeniu waluty aplikacja przesyła do NBP walutę i zakres dat. Przypomnienia są planowane lokalnie przez Androida.</Text>
-              <Text style={styles.muted}>Dane lokalne pozostają na urządzeniu do usunięcia profilu lub aplikacji. Eksportowana kopia JSON zawiera dane finansowe i nie zawiera tokenu KSeF. Kopia pozostaje w miejscu wskazanym przez użytkownika i trzeba usunąć ją osobno. Usunięcie tokenu z urządzenia nie unieważnia go w KSeF.</Text>
-              <Text style={styles.muted}>Kontakt w sprawie prywatności: alex.kotik.net@gmail.com. W wiadomości nie podawaj tokenu ani danych faktur.</Text>
+              <Text style={styles.muted}>Dane lokalne pozostają na urządzeniu do usunięcia profilu lub aplikacji. Eksportowana, nieszyfrowana przez aplikację kopia JSON zawiera dane finansowe i nie zawiera tokenu KSeF. Kopia pozostaje w miejscu wskazanym przez użytkownika (również u wybranego dostawcy chmury) i trzeba usunąć ją osobno. Usunięcie tokenu z urządzenia nie unieważnia go w KSeF.</Text>
+              <Text style={styles.muted}>Wydawca: Alex Kotik. Kontakt w sprawie prywatności: alex.kotik.net@gmail.com. W wiadomości nie podawaj tokenu ani danych faktur.</Text>
+              <FreeListRow
+                icon="open-outline"
+                title="Pełna polityka prywatności"
+                subtitle="Przechowywanie, usuwanie danych i prawa użytkownika"
+                onPress={openPrivacyPolicy}
+              />
             </>
           ) : null}
           {!wizard && section === "help" ? (
