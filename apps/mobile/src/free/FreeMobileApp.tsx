@@ -1,3 +1,5 @@
+import { isDemo } from "./demoProfile";
+import { startDemo } from "./demoStorage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { SupplierVatRulesEditor } from "./SupplierVatRulesEditor";
@@ -102,7 +104,8 @@ function FreeContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const reminderNip = company && !wizard ? company.nip : null;
+  const demo = isDemo(company?.nip);
+  const reminderNip = company && !wizard && !demo ? company.nip : null;
   const openNotification = useEffectEvent((notification: Notifications.NotificationResponse | null, owner: string) => {
     if (notification?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const request = notification.notification.request;
@@ -147,6 +150,7 @@ function FreeContent() {
   }
 
   function openSettings(target: SettingsSection, supplierNip?: string) {
+    if (demo && ["company", "ksef", "reminders"].includes(target)) return;
     setSupplier(supplierNip ?? null);
     setSettingsFromWorkspace(screen !== "settings");
     setHelpFromPrivacy(false);
@@ -227,8 +231,19 @@ function FreeContent() {
     };
   }, []);
 
+  async function enterDemo() {
+    if (busy || company) return;
+    setBusy(true); setError(null);
+    try {
+      const profile = await startDemo(currentMonth());
+      setCompany(profile); setNip(profile.nip); setCandidate(null); setFirstSync(false);
+      setMonth(currentMonth()); navigate("home"); setWizard(null);
+    } catch { setError("Nie można uruchomić demo. Spróbuj ponownie."); }
+    finally { setBusy(false); }
+  }
+
   async function search() {
-    if (busy || !validNip(nip)) return;
+    if (demo || busy || !validNip(nip)) return;
     setError(null);
     setCandidate(null);
     setBusy(true);
@@ -321,7 +336,7 @@ function FreeContent() {
             void changeCompany(async () => {
               if ((await loadCompany())?.nip !== company?.nip)
                 throw new Error("Active company changed");
-              await deleteKsefToken();
+              if (!demo) await deleteKsefToken();
               if (company) await deleteInvoiceLedger(company.nip);
               await removeCompany();
             })
@@ -372,7 +387,7 @@ function FreeContent() {
             </Text>
           ) : null}
         </View>
-        {tabsVisible && screen !== "settings" ? <Pressable accessibilityRole="button" accessibilityLabel="Odśwież faktury KSeF" onPress={()=>setRefreshRequest(v=>v+1)} style={styles.refreshButton}><Ionicons name="refresh-outline" size={24} color={c.accent}/></Pressable>:null}
+        {tabsVisible && !demo && screen !== "settings" ? <Pressable accessibilityRole="button" accessibilityLabel="Odśwież faktury KSeF" onPress={()=>setRefreshRequest(v=>v+1)} style={styles.refreshButton}><Ionicons name="refresh-outline" size={24} color={c.accent}/></Pressable>:null}
       </View>
       {company && !loading && !wizard ? (
         <View
@@ -486,6 +501,7 @@ function FreeContent() {
               <Text accessibilityRole="header" style={styles.heading}>
                 Ustawienia
               </Text>
+              {demo ? <Action label="Zakończ demo / usuń dane przykładowe" onPress={erase} secondary /> : null}
               <Text style={styles.groupLabel}>Firma i podatki</Text>
               <View style={styles.settingsGroup}>
               <FreeListRow
@@ -560,6 +576,7 @@ function FreeContent() {
                 Ministerstwa Finansów. Nie jest to logowanie ani potwierdzenie
                 uprawnień do firmy.
               </Text>
+              {wizard === "company" && !company ? <Action label="Wypróbuj demo — bez NIP i KSeF" secondary disabled={busy} onPress={() => void enterDemo()} /> : null}
               <Text style={styles.label}>NIP</Text>
               <TextInput
                 accessibilityLabel="NIP"
@@ -623,7 +640,7 @@ function FreeContent() {
               onlySupplier={supplier ?? undefined}
             />
           ) : null}
-          {!wizard && company && section === "ksef" ? (
+          {!wizard && company && !demo && section === "ksef" ? (
             <KsefSetup nip={company.nip} />
           ) : null}
           {!wizard && section === "data" ? (
@@ -637,7 +654,7 @@ function FreeContent() {
               </Text>
               <View style={styles.card}>
                 <Text style={styles.heading}>Zmiana urządzenia</Text>
-                {company?<PortableBackupPanel nip={company.nip} onRestored={()=>setBackupRevision(v=>v+1)}/>:null}
+                {company&&!demo?<PortableBackupPanel nip={company.nip} onRestored={()=>setBackupRevision(v=>v+1)}/>:null}
                 <Text style={styles.muted}>
                   Po odtworzeniu kopii połącz KSeF i zsynchronizuj historię.
                 </Text>
