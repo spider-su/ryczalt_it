@@ -4,12 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: Android version code higher than every code already in Play Console
+        description: Version code greater than every code in Play Console (minimum 8)
         required: true
         type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: ryczalt-it-play-aab
+  cancel-in-progress: false
 
 jobs:
   build-aab:
@@ -23,8 +27,11 @@ jobs:
       EXPO_NO_TELEMETRY: '1'
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       EXPO_PUBLIC_PRODUCT_TIER: free
+      EXPECTED_UPLOAD_CERT: '45:7C:6B:74:2F:6D:85:35:18:F7:FA:B5:CC:EA:82:35:59:23:F7:30:A6:37:E4:0C:2F:81:CA:47:E5:55:77:BC'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Check Play upload signing secrets
         env:
           PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
@@ -39,7 +46,7 @@ jobs:
               exit 1
             fi
           done
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
@@ -67,7 +74,8 @@ jobs:
           if (versionCode > 2100000000) throw new Error('Android version code exceeds the Play limit');
           const path = 'app.json';
           const config = JSON.parse(fs.readFileSync(path, 'utf8'));
-          if (versionCode <= config.expo.android.versionCode) throw new Error('Version code must exceed the repository baseline');
+          if (config.expo.android.package !== 'pl.investory.accounting') throw new Error('Unexpected app identity');
+          if (versionCode <= Math.max(config.expo.android.versionCode, 7)) throw new Error('Version code must exceed the repository baseline and last published code (7)');
           config.expo.android.versionCode = versionCode;
           fs.writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
           console.log(`Play version code ${versionCode} from ${process.env.GITHUB_SHA}`);
@@ -137,15 +145,27 @@ jobs:
               assert any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in bundle.namelist()), 'Bundle is unsigned'
           print('Standalone AAB bundle present:',paths[0])
           PY
-          jarsigner -verify android/app/build/outputs/bundle/release/*.aab
-          test -s android/app/build/outputs/mapping/release/mapping.txt
-          sha256sum android/app/build/outputs/bundle/release/*.aab | tee android/app/build/outputs/bundle/release/sha256.txt
+          set -euo pipefail
+          output=android/app/build/outputs/bundle/release
+          mapping=android/app/build/outputs/mapping/release/mapping.txt
+          aab=("$output"/*.aab)
+          test "${#aab[@]}" -eq 1
+          LC_ALL=C jarsigner -verify "${aab[0]}" | tee "$output/signature-verification.txt"
+          grep -F 'jar verified.' "$output/signature-verification.txt"
+          LC_ALL=C keytool -printcert -jarfile "${aab[0]}" > "$output/upload-certificate.txt"
+          fingerprint=$(awk '/SHA256:/{print $2; exit}' "$output/upload-certificate.txt")
+          test "$fingerprint" = "$EXPECTED_UPLOAD_CERT" || { echo 'Upload certificate does not match previous Play bundle; refusing artifact'; exit 1; }
+          test -s "$mapping"
+          unzip -p "${aab[0]}" BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map | cmp - "$mapping"
+          sha256sum "${aab[0]}" "$mapping" | tee "$output/sha256.txt"
+          version=$(node -p 'require("./app.json").expo.android.versionCode')
+          printf 'Source SHA: %s\nAndroid package: pl.investory.accounting\nRequested version code: %s\n' "$GITHUB_SHA" "$version" > "$output/build-evidence.txt"
       - name: Upload AAB for manual Play Console submission
         uses: actions/upload-artifact@v4
         with:
           name: ryczalt-it-play-aab
           path: apps/mobile/android/app/build/outputs/bundle/release/*.aab
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: error
       - name: Retain signed AAB provenance and R8 mapping
         uses: actions/upload-artifact@v4
@@ -153,6 +173,9 @@ jobs:
           name: ryczalt-it-play-aab-evidence
           path: |
             apps/mobile/android/app/build/outputs/bundle/release/sha256.txt
+            apps/mobile/android/app/build/outputs/bundle/release/signature-verification.txt
+            apps/mobile/android/app/build/outputs/bundle/release/upload-certificate.txt
+            apps/mobile/android/app/build/outputs/bundle/release/build-evidence.txt
             apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 90
