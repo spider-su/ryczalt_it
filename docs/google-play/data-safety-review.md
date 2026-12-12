@@ -61,3 +61,23 @@ Static inspection of actual AAB ZIP and protobuf manifest:
 - [ ] Confirm any resulting changes in publishing overview, without touching rental app or Alpha release. No policy or Store declaration has been submitted by this review.
 
 Do not include actual user credentials, tax records, backup files, or identifiers in evidence.
+
+## Alpha v8 follow-up (2026-12-12)
+
+**Published release:** `0.1.0 (8) – Demo mode` in the Alpha closed track, one active version code; one closed track, open testing not yet started, older v3 restricted to internal testing. [Signed AAB workflow](https://github.com/spider-su/ryczalt_it/actions/runs/48970276754), source `84d927b1d2a58695699f1387adc47d7bb52f3939`, artifact 16615885387, AAB 57,595,690 bytes. Re-downloaded the uploaded artifact and independently calculated SHA-256 `91e77d77603a4ab1fe13d94716faa9c9f555cbcd32b27db47cca0ea90dee8a08`; archive integrity passed. Signing/expected certificate checks passed in CI. Package `pl.investory.accounting`, versionCode 8, minSdk 24 / targetSdk 36, backup disabled, no explicit cleartext override, no camera/microphone/location/contacts/ad-ID permissions. Sentry libraries and providers remain present; auto-init is false, native DSN metadata and matching JS Sentry DSN URLs are absent. Firebase provider is present but no Google Firebase application/sender/API-key resources were found; no app push-token registration call was found. The compiled Hermes bundle contains official VAT, KSeF and NBP HTTPS hosts. These are static findings, not a runtime traffic capture.
+
+**Public policy:** confirmed live at [dedicated HTTPS policy](https://ryczalt-it.smart-box.workers.dev/privacy/), with the confirmed controller/contact, disclosures for official integrations, local deletion, optional plaintext backup, and purpose-based support retention. The previous Play listing incorrectly referenced the rental app policy; replaced it with the IT URL and submitted that single change for Google review. Managed publishing remains enabled.
+
+**Data Safety draft:** completed all five data types, reviewed the store-listing preview and saved the draft. The optional classification of user IDs now reflects the interactive v8 demo mode, which requires no real NIP or KSeF token. A real company profile still requires NIP. The portable export allowlist excludes company profile/address and KSeF credentials, but can include taxpayer/counterparty IDs, names, purchase history and financial facts. Treat user-selected cloud export as optional collection; the explicit file destination selection is an expected user-initiated transfer. Declare direct VAT and KSeF identifier transfers conservatively as shared; no independent evidence allows an ephemeral-processing claim.
+
+| Data type | Collected | Shared | Purpose |
+|---|---|---|---|
+| Name | Optional | No | App functionality (user-selected export) |
+| User IDs | Optional | Yes | App functionality (VAT lookup, KSeF and optional export) |
+| Purchase history | Optional | No | App functionality (user-selected export) |
+| Other financial info | Optional | No | App functionality (user-selected export) |
+| Files and docs | Optional | Yes | App functionality (KSeF document identifiers and optional export) |
+
+Preview shows data encrypted in transit (app-managed network requests use HTTPS), no account creation or login to Ryczałt IT, and a deletion-request link to the same policy; the user-selected external storage provider controls its own transport and retention. No ads/analytics were declared. Data Safety remains a draft pending evidence/owner review; no claim of runtime SDK traffic verification. The optimized QA APK's offline smoke test passed but does not constitute that verification. Do not submit or publish a new production or Alpha release as part of this documentation change.
+
+The follow-up source change links directly to the live full privacy policy from both onboarding and the in-app privacy screen, describes automatic initial NIP lookup before entry, and distinguishes user-chosen plaintext export from automatic backups. Source checks passed: TypeScript, ESLint, formatting, 73 test files / 340 tests. Offline fresh npm installation and Expo Doctor could not run locally because cached package metadata was incomplete; checks reused the existing installation from an identical package-lock and CI will perform the clean install and Expo Doctor. This source change is not yet in the published v8 bundle.
