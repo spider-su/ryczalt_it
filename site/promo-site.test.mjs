@@ -27,7 +27,7 @@ test('generated public site has no server dependency and serves all local assets
  for (const path of ['favicon.svg','css/tokens.css','css/rental-landing.css','css/it-calculator.css','js/it-calculator.js','js/it-calculator-ui.js']) {
   assert.equal(await readFile(new URL(path,out),'utf8'),await readFile(new URL('apps/customer-web/src/main/resources/static/'+path,root),'utf8'));
  }
- assert.deepEqual((await readdir(out)).sort(),['css','favicon.svg','index.html','js','revision.txt','robots.txt','sitemap.xml']);
+ assert.deepEqual((await readdir(out)).sort(),['css','favicon.svg','index.html','js','privacy','revision.txt','robots.txt','sitemap.xml']);
  assert.equal((await readFile(new URL('revision.txt',out),'utf8')).trim(),execFileSync('git',['rev-parse','HEAD'],{cwd:new URL('../',import.meta.url),encoding:'utf8'}).trim());
  assert.match(await readFile(new URL('robots.txt',out),'utf8'), /Sitemap: https:\/\/ryczalt-it\.smart-box\.workers\.dev\/sitemap.xml/);
  assert.match(await readFile(new URL('sitemap.xml',out),'utf8'), /<loc>https:\/\/ryczalt-it\.smart-box\.workers\.dev\/<\/loc>/);
@@ -54,4 +54,23 @@ test('analytics is limited to the public site and excludes shared scenarios', as
    assert.deepEqual(JSON.parse(elements[0]['data-cf-beacon']), {token:'bf0d1f6512b04960bc1e4574780ace73',spa:false});
   }
  }
+});
+
+
+test('standalone app privacy policy is served without calculator analytics', async () => {
+ const html = await readFile(new URL('index.html',out),'utf8');
+ const policy = await readFile(new URL('privacy/index.html',out),'utf8');
+ assert.match(html, /href="\/privacy\//);
+ assert.equal(policy, await readFile(new URL('docs/google-play/privacy-policy.html',root),'utf8'));
+ assert.match(policy, /<title>Polityka prywatności · Ryczałt IT<\/title>/);
+ assert.doesNotMatch(policy, /cloudflareinsights|data-cf-beacon|beta-events\.js|<script\b/i);
+ assert.match(policy, /pl\.investory\.accounting/);
+ assert.match(policy, /Wykaz podatników VAT/);
+ assert.match(policy, /Krajowy System e-Faktur/);
+ assert.match(policy, /Narodowy Bank Polski/);
+ assert.match(policy, /HTTPS/);
+ assert.match(policy, /Usuń lokalny profil/);
+ assert.match(policy, /nie jest szyfrowany/);
+ assert.match(policy, /mailto:alex\.kotik\.net@gmail\.com/);
+ assert.doesNotMatch(policy, /pl\.ryczalt\.rental/);
 });
