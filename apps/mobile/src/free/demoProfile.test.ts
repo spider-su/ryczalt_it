@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Keep the real tax engine and settings logic; stub only the native storage boundary.
+vi.mock("expo-file-system/legacy", () => ({ documentDirectory: "file:///test/" }));
+vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+
 import { DEMO_NIP, demoFixtures, demoSettings } from "./demoProfile";
 import { validNip } from "./nip";
 import { mergeKsefInvoices } from "./invoiceLedger";
@@ -18,8 +23,9 @@ describe("standalone demo", () => {
     const result=estimateCompleteTaxes({...ledger,manualInvoices:manual},[demoSettings],"2026-01",
       {"2026-01":{month:"2026-01",openingVatMinor:"0",paidZusSocialMinor:"0",paidZusHealthMinor:"0"}});
     expect(result.missing).toEqual([]);
-    expect(result.pitPayablePln).toBeDefined();
-    expect(result.vatPayablePln).toBeDefined();
-    expect(result.zusPayableMinor).toBeDefined();
+    expect(result.pitPayablePln).toBe("2988");
+    expect(result.vatPayablePln).toBe("4347");
+    expect(result.zusPayableMinor).toBe("328333");
+    expect(result.breakdown?.recognizedRevenueMinor).toBe("2490000");
   });
 });
